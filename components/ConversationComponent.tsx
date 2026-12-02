@@ -37,7 +37,7 @@ import {
 } from './ConversationErrorCard';
 import { ConnectionStatusPanel } from './ConnectionStatusPanel';
 import { QuickstartConversationLayout } from './QuickstartConversationLayout';
-import { mapSignalState } from '@/lib/agent-signal';
+import { mapSignalState, type MicrophoneState } from '@/lib/agent-signal';
 import {
   appendInspectionEvent,
   normalizeSdkTurn,
@@ -237,6 +237,13 @@ export default function ConversationComponent({
   // track lifecycle. Mute uses track.setEnabled() only.
   const { localMicrophoneTrack, error: microphoneError } =
     useLocalMicrophoneTrack(isReady);
+  const microphoneState: MicrophoneState = microphoneError
+    ? 'unavailable'
+    : !localMicrophoneTrack
+      ? 'waiting'
+      : isEnabled
+        ? 'on'
+        : 'muted';
   useEffect(() => {
     if (!microphoneError) return;
     addConnectionIssue({
@@ -565,17 +572,17 @@ export default function ConversationComponent({
   useEffect(() => {
     onActivityChange?.({
       state: signalState,
-      micEnabled: isEnabled,
+      micEnabled: microphoneState === 'on',
       levelSource:
         signalState === 'speaking'
           ? agentAudioTrack
-          : signalState === 'listening' && isEnabled
+          : signalState === 'listening' && microphoneState === 'on'
             ? localMicrophoneTrack
             : null,
     });
   }, [
     signalState,
-    isEnabled,
+    microphoneState,
     agentAudioTrack,
     localMicrophoneTrack,
     onActivityChange,
@@ -595,7 +602,7 @@ export default function ConversationComponent({
       endedAt: null,
       transport: connectionState,
       agentState: signalState,
-      micEnabled: isEnabled,
+      microphoneState,
       metrics: agentMetrics,
       turns,
       events: [...events, ...errorEvents]
@@ -618,7 +625,7 @@ export default function ConversationComponent({
     agoraData.startedAt,
     connectionState,
     signalState,
-    isEnabled,
+    microphoneState,
     agentMetrics,
     turns,
     events,
@@ -744,8 +751,7 @@ export default function ConversationComponent({
       controls={
         <VoiceDock
           state={voiceState}
-          micEnabled={isEnabled}
-          disabled={!localMicrophoneTrack}
+          microphoneState={microphoneState}
           ending={ending}
           micPending={micPending}
           conversationOpen={conversationOpen}
