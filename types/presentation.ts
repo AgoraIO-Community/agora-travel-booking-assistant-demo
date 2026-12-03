@@ -4,7 +4,7 @@ export interface ScenarioPresentation {
   purpose: string;
   summary: string;
   featuresHeading: string;
-  features: { emoji: string; title: string }[];
+  features: { icon: 'plane' | 'bedDouble' | 'calendarCheck'; title: string }[];
   builtWith: string[];
   startLabel: string;
   boundaryShort: string;

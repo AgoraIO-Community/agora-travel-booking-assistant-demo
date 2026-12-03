@@ -26,6 +26,7 @@ A travel planning voice AI demo built with Agora and Next.js. Discuss a Bar Harb
 - **Hotel comparisons:** explore configured fictional properties, room arrangements, locations, and example rates.
 - **Simulated booking:** review a stay recap and example total, then confirm or revise the conversational plan.
 - **Voice and transcript:** follow trip-planning questions and responses in audio and text.
+- **Feedback:** after a call, tell us how it went and what you want to build. If the demo is not your use case, choose **Don't see your use case?** under the start button. For a self-hosted demo, configure delivery in `lib/submit-feedback.ts` to collect responses.
 
 ## Tech Stack
 
