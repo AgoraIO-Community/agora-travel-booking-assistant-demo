@@ -1,3 +1,4 @@
+import { resolveToolBaseUrl } from '@/lib/tool-origin';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   AgoraClient,
@@ -13,6 +14,7 @@ import { DEFAULT_AGENT_UID, TOKEN_LIFETIME_SECONDS } from '@/lib/agora';
 import { RUNTIME_PROFILE } from '@/lib/runtime-profile';
 import { getScenarioConfig, getScenarioPrompt } from '@/lib/agent-config';
 import { getScenarioTools } from '@/lib/agent-tools';
+import { getWorkspaceSession } from '@/lib/workspace-session';
 
 // agentUid identifies the AI in the RTC channel and shares its default with the client.
 const agentUid = String(DEFAULT_AGENT_UID);
@@ -47,7 +49,21 @@ export async function POST(request: NextRequest) {
     // AgoraClient authenticates API calls to the Agora Conversational AI service.
     // area: change to Area.EU or Area.AP for European or Asia-Pacific deployments.
     const scenario = getScenarioConfig();
-    const scenarioTools = getScenarioTools();
+    const workspaceSession = getWorkspaceSession(request);
+    const toolBaseUrl = resolveToolBaseUrl();
+    const scenarioTools = toolBaseUrl
+      ? getScenarioTools({
+          baseUrl: toolBaseUrl,
+          channelName: channel_name,
+          requesterId: workspaceSession.participantId,
+          secret: process.env.SCENARIO_SESSION_SECRET || appCertificate,
+        })
+      : [];
+    const toolsEnabled = scenarioTools.length > 0;
+    const instructions = toolsEnabled
+      ? getScenarioPrompt(scenario.id, { toolsEnabled: true })
+      : getScenarioPrompt(scenario.id);
+
     // The explicit builder avoids the SDK 2.14 / agora-token 2.0.7
     // positional-argument mismatch that otherwise creates a one-second token.
     const token = ConvoAITokenBuilder.buildToken(
@@ -65,7 +81,7 @@ export async function POST(request: NextRequest) {
     // Omit vendor API keys for supported models — AgentKit infers reseller presets on start (see Agora Console / billing).
     const agent = new Agent({
       client,
-      instructions: getScenarioPrompt(scenario.id),
+      instructions,
       greeting: scenario.greeting,
       failureMessage: 'Please wait a moment.',
       maxHistory: 50,
@@ -89,8 +105,30 @@ export async function POST(request: NextRequest) {
         },
       },
       // RTM is required for transcript events in the browser client.
-      // This first version never enables business tools.
-      advancedFeatures: { enable_rtm: true, enable_tools: false },
+      // Enable synchronous HTTP tools only when an HTTPS origin is configured.
+      advancedFeatures: { enable_rtm: true, enable_tools: toolsEnabled },
+      ...(toolsEnabled
+        ? {
+            fillerWords: {
+              enable: true,
+              trigger: {
+                mode: 'fixed_time' as const,
+                fixed_time_config: { response_wait_ms: 1500 },
+              },
+              content: {
+                mode: 'static' as const,
+                static_config: {
+                  phrases: [
+                    'Let me check those Bar Harbor lodging options for you.',
+                    'One moment while I verify sandbox availability and pricing.',
+                    'Checking the latest quote details now.',
+                  ],
+                  selection_rule: 'round_robin' as const,
+                },
+              },
+            },
+          }
+        : {}),
       // Required for browser RTM events:
       // - data_channel: 'rtm' enables RTM delivery path for state/metrics/errors
       // - enable_error_message emits AGENT_ERROR payloads
@@ -168,11 +206,11 @@ export async function POST(request: NextRequest) {
 
     const agentId = await session.start();
 
-    return NextResponse.json({
+    return workspaceSession.respond(NextResponse.json({
       agent_id: agentId,
       create_ts: Math.floor(Date.now() / 1000),
       state: 'RUNNING',
-    } as AgentResponse);
+    } as AgentResponse));
   } catch (error) {
     console.error('Error starting conversation:', error);
     return NextResponse.json(

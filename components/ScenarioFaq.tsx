@@ -27,7 +27,7 @@ const questions = [
   },
   {
     "question": "Can it book, change or cancel my trip?",
-    "answer": "It can guide a simulated hotel selection and confirm the complete stay and total after your agreement. Changes and cancellations affect only this conversation’s simulation. No real hotel or flight is booked, no payment or refund occurs, and no confirmation code or saved order is created."
+    "answer": "Use the Sandbox workspace to refresh an offer, review the latest price and confirm the stay. A successful confirmation saves an in-app Sandbox receipt."
   },
   {
     "question": "Does it search live flights or fares?",
@@ -35,7 +35,7 @@ const questions = [
   },
   {
     "question": "Can I change what I said?",
-    "answer": "Yes. Tell the assistant which detail to correct, ask it to repeat or clarify an answer, or request a verbal recap. Details are used within the current conversation; this demo does not save business results or remember them across sessions."
+    "answer": "Yes. Tell the assistant which detail to correct, ask it to repeat or clarify an answer, or request a verbal recap. Review and update the current draft in the Sandbox workspace. Saved receipts remain available in the same browser session."
   },
   {
     "question": "What if my microphone does not work?",

@@ -11,6 +11,13 @@ assert.match(getScenarioPrompt(), /# Goal and conversation flow/);
 assert.match(getScenarioPrompt(), /# First-version boundary/);
 assert.match(getScenarioPrompt(), /No business data lookup/);
 assert.doesNotMatch(getScenarioPrompt(), /AG-100[123]|patient-alex|AST-R3001|travelerKey|participantId/);
+const toolsPrompt = getScenarioPrompt(config.id, { toolsEnabled: true });
+assert.match(toolsPrompt, /search_hotel_offers/);
+assert.match(toolsPrompt, /refresh_offer/);
+assert.match(toolsPrompt, /book_demo_stay/);
+assert.match(toolsPrompt, /search_travel_guidance/);
+assert.match(toolsPrompt, /unpriced/i);
+assert.doesNotMatch(toolsPrompt, /AG-100[123]|patient-alex|AST-R3001|travelerKey|participantId/);
 console.log('Scenario conversation contract passed: ' + config.id);
 
 // Calendar regressions: U.S. dates can differ from UTC and offsets change with DST.

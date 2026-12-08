@@ -1,5 +1,7 @@
 'use client';
 
+import { ensureWorkspaceSession } from '@/lib/workspace-client';
+
 import { type ReactNode } from 'react';
 import { EMPTY_INSPECTION, type InspectionSnapshot } from '@/lib/inspection';
 import type { AgentSignalSnapshot } from '@/lib/agent-signal';
@@ -12,6 +14,7 @@ import { QuickstartPreCallCard } from './QuickstartPreCallCard';
 import { ScenarioInspector } from './ScenarioInspector';
 import { DeveloperGuide } from './DeveloperGuide';
 import { ConversationPanel } from './agent-ui/conversation-panel';
+import { TravelWorkspace } from './TravelWorkspace';
 import { Button } from './ui/button';
 
 import { useState, useRef, Suspense, useEffect, useCallback } from 'react';
@@ -114,6 +117,7 @@ export default function LandingPage() {
     setAgentJoinError(false);
 
     try {
+      await ensureWorkspaceSession();
       // 1. Fetch RTC token + channel
       // console.log('Fetching Agora token...');
       const agoraResponse = await fetch('/api/generate-agora-token');
@@ -279,8 +283,21 @@ export default function LandingPage() {
   }, [showConversation, agoraData, handleEndConversation]);
 
   return (
-    <ScenarioShell ui={ui} active={showConversation} loading={isLoading} error={error} disabled={false} onStart={handleStartConversation} endedByTimeout={endedByTimeout}
+    <ScenarioShell
+      ui={ui}
+      active={showConversation}
+      loading={isLoading}
+      error={error}
+      disabled={false}
+      onStart={handleStartConversation}
+      endedByTimeout={endedByTimeout}
       onBuild={openBuild} buildOpen={buildOpen} onBuildOpenChange={setBuildOpen} onCloseBuildAutoFocus={restoreBuildFocus}
+      business={
+        <TravelWorkspace
+          channel={agoraData?.channel}
+          active={showConversation}
+        />
+      }
     >
       {agentJoinError && <p role="alert">The assistant could not connect. End this session and try again.</p>}
       {error && <p className="demo-workspace-fallback" role="alert">{error}</p>}

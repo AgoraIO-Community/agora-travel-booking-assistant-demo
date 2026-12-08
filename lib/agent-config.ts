@@ -1,5 +1,10 @@
 import type { ScenarioConfig } from '../types/agent-config';
-import { CONVERSATION_RULES, CONVERSATION_BOUNDARY, getConversationContext } from './prompt-context';
+import {
+  CONVERSATION_RULES,
+  CONVERSATION_BOUNDARY,
+  TOOL_SANDBOX_BOUNDARY,
+  getConversationContext,
+} from './prompt-context';
 import { SCENARIO_KNOWLEDGE, getScenarioKnowledge } from './scenario-knowledge';
 
 export const config: ScenarioConfig = {
@@ -13,14 +18,39 @@ export const config: ScenarioConfig = {
 
 export function getScenarioConfig(): ScenarioConfig { return config; }
 
-export function getScenarioPrompt(_scenarioId?: string, ..._inactiveOptions: unknown[]): string {
-  return [
+export function getScenarioPrompt(
+  _scenarioId?: string,
+  options?: { toolsEnabled?: boolean },
+): string {
+  const sections = [
     'You are the ' + config.role + '.',
-    '# Goal and conversation flow', config.workflow,
-    '# Conversation quality', CONVERSATION_RULES,
+    '# Goal and conversation flow',
+    options?.toolsEnabled ? 'Help travelers compare airport routes and the seeded Bar Harbor and Acadia lodging offers using the workflow below.' : config.workflow,
+    '# Conversation quality',
+    CONVERSATION_RULES,
     getConversationContext(SCENARIO_KNOWLEDGE.timeZone),
-    '# Configured fictional demo reference (not live business records)', JSON.stringify(getScenarioKnowledge()),
-    '# Safety and truthfulness rules', config.guardrails,
-    '# First-version boundary', CONVERSATION_BOUNDARY,
-  ].join('\n\n');
+    '# Configured fictional demo reference (not live business records)',
+    JSON.stringify(getScenarioKnowledge()),
+    '# Safety and truthfulness rules',
+    options?.toolsEnabled ? 'Use seeded Sandbox offers for lodging and cite only the supported airport reference. Keep payment details and personal identifiers out of the call. Report a receipt only when the tool returns a saved Sandbox stay.' : config.guardrails,
+  ];
+
+  if (options?.toolsEnabled) {
+    sections.push(
+      '# Sandbox supplier tool workflow',
+      [
+        '1. Clarify the trip brief (origin, destination, check-in/check-out dates, party size, optional max all-in USD budget) before calling search_hotel_offers.',
+        '2. Present up to two matching offers with provider name, checked timestamp, refund terms, and all-in USD total (including 10% tax). Keep BHB/BGR/PWM flight and ground transport explicitly unpriced.',
+        '3. Before booking, always call refresh_offer to verify current availability and price. If priceChanged is true or revision incremented, explain the price delta and get fresh explicit approval for the new revision.',
+        '4. After explicit approval of the current revision and traveler label, call book_demo_stay with quoteId, approvedRevision, a traveler label, and a unique confirmationId. Report the Sandbox receipt ID (TRV-...) and clearly separate it from any external supplier handoff link (not connected).',
+        '5. For airport, shuttle, or Acadia park questions outside hotel pricing, call search_travel_guidance (guidance only, never room rates or availability).',
+      ].join('\n'),
+      '# Sandbox simulation boundary',
+      TOOL_SANDBOX_BOUNDARY,
+    );
+  } else {
+    sections.push('# First-version boundary', CONVERSATION_BOUNDARY);
+  }
+
+  return sections.join('\n\n');
 }
