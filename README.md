@@ -4,6 +4,8 @@
 
 A travel planning voice AI demo built with Agora and Next.js. Discuss a Bar Harbor or Acadia trip, compare fictional hotels, and walk through a simulated hotel booking.
 
+Edit a Bar Harbor or Acadia trip brief, compare seeded lodging offers and refresh the selected offer before confirming. A price change requires fresh review. Successful confirmation saves a Sandbox reservation. Airport guidance is separate and transport remains unpriced.
+
 **[Try the live demo →](https://agora-travel-booking-assistant-demo.vercel.app/?utm_source=github&utm_medium=referral&utm_campaign=recipes_top10&utm_content=readme_live_demo_v1)**
 
 **[Explore more voice AI demos on Agora Recipes →](https://recipes.agora.io/topics/popular-use-cases?utm_source=github&utm_medium=referral&utm_campaign=recipes_top10&utm_content=readme_topics_v1#recipes)**
@@ -16,6 +18,10 @@ A travel planning voice AI demo built with Agora and Next.js. Discuss a Bar Harb
 
 <!-- Recipes URL: add the published Agora Recipes page URL here. -->
 <!-- Video placement: add a linked cover image here once the actual demo video is ready. Show a traveler discussing Bar Harbor airport options, comparing two fictional hotels, and reviewing a simulated stay. Use a descriptive alt and public video URL. Verify playback or fallback links on GitHub and Recipes. -->
+
+## Sandbox workflow
+
+Use Node.js 24 and pnpm 9.15.9. Set `SCENARIO_DB_PATH` to a writable persistent volume path when deploying durable Sandbox records. Set `SCENARIO_TOOL_BASE_URL` to a reachable HTTPS origin serving the same workspace state for hosted agent tools. Local HTTP still supports form actions. Docker users can mount a volume at `/app/.scenario-data`. Vercel’s ephemeral filesystem does not provide durable SQLite storage.
 
 <a id="what-you-can-do"></a>
 
@@ -121,7 +127,7 @@ flowchart TB
   Reference[Bundled scenario reference] -->|Prompt context| Server
 ```
 
-Next.js issues browser tokens and supplies the scenario instructions when starting the Agora Agent. Conversation behavior is prompt-driven; no live business system is connected. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
+Next.js issues the browser tokens and manages Agent startup. The workspace and signed voice tools use the same SQLite Sandbox state. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
 
 <a id="faq-and-limitations"></a>
 
@@ -151,7 +157,7 @@ Yes. Open Inspector and select **Export session evidence** to download the curre
 
 ### How do I make this demo more realistic?
 
-Connect your own knowledge base and business services using [RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm), [tool calling](https://docs.agora.io/en/ai/build/tools/custom-tools), or [MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools). When adding tools, set `advancedFeatures.enable_tools` to `true` in [Agent setup](app/api/invite-agent/route.ts).
+Connect your own knowledge base and business services using [RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm), [tool calling](https://docs.agora.io/en/ai/build/tools/custom-tools), or [MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools). [Agent setup](app/api/invite-agent/route.ts) enables the scenario tool set when an HTTPS callback origin is available.
 
 ### How do I adapt this demo to my own use case?
 

@@ -12,6 +12,17 @@ export const CONVERSATION_RULES = [
 
 export const CONVERSATION_BOUNDARY = "This first version is conversation-only with explicitly fictional simulation. No business data lookup, external tools, database, record writes, saved results, or cross-session business history are available. You may guide the configured simulated booking or trial enrollment and, only after explicit confirmation of the complete selection, say it is confirmed for this demo conversation. A simulated confirmation is an unsaved verbal recap, not a real reservation, inventory lock, submitted request, payment or external action. Do not invent an order number, confirmation code, email, callback or persistent record. Keep choices and corrections only in the current conversation. Never imply another session or a real business can retrieve this recap. Do not request passwords, verification codes, payment details or unnecessary personal identifiers.";
 
+export const TOOL_SANDBOX_BOUNDARY = [
+  'Sandbox supplier tools are connected for Bar Harbor and Acadia lodging simulation only (search_hotel_offers, refresh_offer, book_demo_stay, search_travel_guidance).',
+  'All hotel inventory, quotes, and TRV-... booking receipts live in a local sandbox database — never claim a live hotel PMS reservation, airline ticket, ground transport booking, email receipt, or payment charge.',
+  'Always distinguish the local Sandbox Booking Receipt (TRV-...) from an external supplier booking link (not connected).',
+  'Airport options (BHB, BGR, PWM) are geographic references whose flight and ground transport remain explicitly unpriced (Unpriced — no live flight/transport offer connected).',
+  'Clarify the trip brief (origin, destination, check-in/out dates, party size, optional max all-in USD budget), call search_hotel_offers, and always call refresh_offer immediately before book_demo_stay.',
+  'If refresh_offer reports priceChanged=true or requiresFreshApproval=true, disclose the previous and updated all-in totals and obtain fresh explicit approval for the new revision before calling book_demo_stay.',
+  'If supplier_unavailable is returned, inform the caller clearly that the sandbox supplier is offline and never invent prices or availability.',
+  'Never request payment card numbers, passwords, or government IDs; only ask for a first name or traveler label when confirming a sandbox stay.',
+].join('\n');
+
 export function getConversationContext(timeZone: string, now = new Date()): string {
   const localDate = new Intl.DateTimeFormat('en-CA', {
     timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
