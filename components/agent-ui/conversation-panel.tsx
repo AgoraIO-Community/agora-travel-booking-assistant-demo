@@ -30,7 +30,7 @@ export interface TranscriptMessage {
 }
 export interface ConversationPanelProps {
   id: string;
-  name?: string;
+  name: string;
   messages: TranscriptMessage[];
   pending: boolean;
 
@@ -64,7 +64,7 @@ function TranscriptScrollRestoration({
 
 export function ConversationPanel({
   id,
-  name = 'IT Support Assistant',
+  name,
   messages,
   pending,
   voiceState = 'ready',
@@ -75,19 +75,6 @@ export function ConversationPanel({
   // Layout changes may move scrollTop; only user input should pause following.
   const following = useRef(true);
   const userScrolling = useRef(false);
-  const displayedMessages: TranscriptMessage[] =
-    messages.length === 0 && !agentRun
-      ? [
-          {
-            id: 'conversation-placeholder',
-            role: 'agent',
-            text:
-              voiceState === 'connecting'
-                ? 'Connecting…'
-                : 'Describe your IT issue to get started.',
-          },
-        ]
-      : messages;
   const agentRunAnchorFound = agentRun
     ? messages.some((message) => message.id === agentRun.afterMessageId)
     : false;
@@ -102,7 +89,7 @@ export function ConversationPanel({
     >
       <div className="ag-transcript">
         <MessageScrollerProvider autoScroll defaultScrollPosition="end">
-          <TranscriptScrollRestoration hidden={hidden} messages={displayedMessages} following={following} />
+          <TranscriptScrollRestoration hidden={hidden} messages={messages} following={following} />
           <MessageScroller>
             <MessageScrollerViewport
               role="log"
@@ -134,7 +121,7 @@ export function ConversationPanel({
               }}
             >
               <MessageScrollerContent>
-                {displayedMessages.map((message) => (
+                {messages.map((message) => (
                   <Fragment key={message.id}>
                     <MessageScrollerItem messageId={message.id}>
                       <Message
