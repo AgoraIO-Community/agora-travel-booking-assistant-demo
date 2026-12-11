@@ -20,7 +20,7 @@ pnpm install --frozen-lockfile
 cp env.local.example .env.local
 ```
 
-私下配置 `NEXT_PUBLIC_AGORA_APP_ID`、`NEXT_AGORA_APP_CERTIFICATE`、`DUFFEL_ACCESS_TOKEN`、`REDIS_URL`、至少 32 字符的 `TRAVEL_SESSION_SECRET` 和 HTTPS `AGENT_TOOL_SERVER_URL`。可选的 `AGORA_CUSTOMER_ID` / `AGORA_CUSTOMER_SECRET` 用于服务端 RTM；轮询可恢复遗漏更新。令牌必须以 `duffel_test_` 开头。
+私下配置 `NEXT_PUBLIC_AGORA_APP_ID`、`NEXT_AGORA_APP_CERTIFICATE`、`DUFFEL_ACCESS_TOKEN`、`REDIS_URL`、至少 32 字符的 `TRAVEL_SESSION_SECRET` 和 HTTPS `AGENT_TOOL_SERVER_URL`。可选的 `AGORA_CUSTOMER_ID` / `AGORA_CUSTOMER_SECRET` 用于服务端 RTM；重新连接、页面聚焦或手动刷新可恢复遗漏更新。令牌必须以 `duffel_test_` 开头。
 
 启动 Redis 后，在两个终端分别运行：
 
@@ -46,3 +46,9 @@ Next 应用可部署到 Vercel；使用 [Dockerfile.worker](Dockerfile.worker) �
 [开发步骤](RECIPE.md) · [架构](ARCHITECTURE.md) · [第三方声明](THIRD_PARTY_NOTICES.md) · [许可证](LICENSE)
 
 保留 UIkit、Inspector、Build、反馈和十分钟会话控制。已发布 npm 包和线上主分支可能与此分支不同；维护流程见 [发布说明](docs/npm-release.md)。
+
+## 故障诊断更新
+
+供应商拒绝某类搜索权限时，仅在当前会话禁用该类别，不会声称预订正在处理；开启权限后需开始新会话。RTM、重新连接、页面聚焦和手动 Refresh 恢复状态，不再定时轮询。未配置服务端 RTM 时，页面提示手动刷新。
+
+可临时设置 `TRAVEL_DIAGNOSTICS=true` 查看去除敏感数据的启动和工具回调日志。浏览器控制台仅记录上下文发送阶段与状态版本，不记录消息内容。传输成功不代表模型已读取状态；仍需确认后续 status 工具回调。`verify:travel` 包含真实 SDK 序列化和错误路径测试；`REDIS_URL=redis://127.0.0.1:6379/1 TRAVEL_REDIS_TEST=true pnpm run test:travel:redis` 使用隔离 Redis 和模拟供应商验证并发及过期 worker 恢复，不代表真实语音或 Redis 进程持久化测试。

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { RTMClient } from 'agora-rtm';
 import { Plane, BedDouble, CarFront, ArrowLeft, ArrowRight, RefreshCw, Check, Clock3 } from 'lucide-react';
 import { Button } from './ui/button';
@@ -8,6 +8,7 @@ import { DEFAULT_AGENT_UID } from '@/lib/agora';
 import type { TravelCategory, Money } from '@/lib/travel/types';
 import '../styles/travel.css';
 
+import { createRefreshQueue } from '@/lib/travel/refresh-queue';
 import type { TravelSnapshot } from '@/lib/travel/state';
 type Operation = TravelSnapshot['operations'][number];
 type ResponseBody = { ok: boolean; code?: string; message?: string; state?: TravelSnapshot; agentMessage?: string };
@@ -28,8 +29,8 @@ function futureDate(days: number) {
   return date.toISOString().slice(0, 10);
 }
 
-export function TravelWorkspace({ session, active, rtmClient, channel, onReset }: {
-  session?: string; active: boolean; rtmClient?: RTMClient | null; channel?: string;
+export function TravelWorkspace({ session, active, liveUpdates, rtmClient, channel, onReset }: {
+  session?: string; active: boolean; liveUpdates?: boolean; rtmClient?: RTMClient | null; channel?: string;
   onReset: () => Promise<boolean>;
 }) {
   const [snapshot, setSnapshot] = useState<TravelSnapshot>();
@@ -53,7 +54,6 @@ export function TravelWorkspace({ session, active, rtmClient, channel, onReset }
   const currentSession = useRef(session);
   const stateRef = useRef<TravelSnapshot | undefined>(undefined);
   const inFlight = useRef(false);
-  const refreshInFlight = useRef(false);
   const notifiedOperations = useRef(new Set<string>());
   const enabled = !!session && active && !snapshot?.closed;
   const openOperations = snapshot?.operations.filter(pending) ?? [];
@@ -63,6 +63,7 @@ export function TravelWorkspace({ session, active, rtmClient, channel, onReset }
     const previous = stateRef.current;
     stateRef.current = next;
     setSnapshot(next);
+    if (next.searchError) setView('search');
     if (previous?.category !== next.category) setCategory(next.category);
     if (next.review?.id !== previous?.review?.id) {
       setAcceptedPolicies(false);
@@ -76,16 +77,17 @@ export function TravelWorkspace({ session, active, rtmClient, channel, onReset }
   const sendContext = useCallback(async (text: string, expectedSession: string) => {
     const { AgoraVoiceAI, ChatMessageType, ChatMessagePriority } = await import('agora-agent-client-toolkit');
     if (currentSession.current !== expectedSession || !active) throw new Error('Session ended.');
+    const revision = stateRef.current?.revision;
+    console.debug('[travel] context_send', { revision });
     await AgoraVoiceAI.getInstance().sendText(String(DEFAULT_AGENT_UID), {
       messageType: ChatMessageType.TEXT, priority: ChatMessagePriority.APPEND,
       responseInterruptable: true, text,
     });
+    console.debug('[travel] context_transport_accepted', { revision });
   }, [active]);
 
-  const refresh = useCallback(async () => {
+  const loadSnapshot = useCallback(async () => {
     if (!session) return;
-    if (refreshInFlight.current) return;
-    refreshInFlight.current = true;
     const expectedSession = session;
     try {
       const response = await fetch('/api/travel', { headers: { Authorization: `Bearer ${session}` }, cache: 'no-store' });
@@ -96,10 +98,10 @@ export function TravelWorkspace({ session, active, rtmClient, channel, onReset }
       setSyncError('');
     } catch (cause) {
       if (currentSession.current === expectedSession) setSyncError(cause instanceof Error ? cause.message : 'Could not refresh your trip.');
-    } finally {
-      refreshInFlight.current = false;
     }
   }, [session, applySnapshot]);
+  const refreshQueue = useMemo(() => createRefreshQueue(), []);
+  const refresh = useCallback(() => refreshQueue(loadSnapshot), [refreshQueue, loadSnapshot]);
 
   useEffect(() => {
     currentSession.current = session;
@@ -118,20 +120,23 @@ export function TravelWorkspace({ session, active, rtmClient, channel, onReset }
       if (event.channelName && event.channelName !== channel) return;
       try {
         const data = JSON.parse(typeof event.message === 'string' ? event.message : new TextDecoder().decode(event.message));
-        if (data.object !== 'travel.state_changed' || data.sessionId !== stateRef.current?.id || typeof data.revision !== 'number') return;
+        if (data.object !== 'travel.state_changed' || (stateRef.current && data.sessionId !== stateRef.current.id) || typeof data.revision !== 'number') return;
         if (data.revision > (stateRef.current?.revision ?? -1)) void refresh();
       } catch { /* Non-travel RTM events are owned by the voice toolkit. */ }
     };
+    const onLinkState = (event: { currentState: string }) => { if (event.currentState === 'CONNECTED') void refresh(); };
     rtmClient?.addEventListener('message', onMessage);
+    rtmClient?.addEventListener('linkState', onLinkState);
     window.addEventListener('focus', visible);
     document.addEventListener('visibilitychange', visible);
-    // Bounded recovery for missed push and worker completion, never a browser mutation.
-    const timer = window.setInterval(visible, 5000);
+    // Recover only on reconnect, focus, visibility or explicit Refresh; no polling.
+    window.addEventListener('online', visible);
     return () => {
       rtmClient?.removeEventListener('message', onMessage);
+      rtmClient?.removeEventListener('linkState', onLinkState);
       window.removeEventListener('focus', visible);
       document.removeEventListener('visibilitychange', visible);
-      window.clearInterval(timer);
+      window.removeEventListener('online', visible);
     };
   }, [session, channel, rtmClient, refresh]);
 
@@ -194,6 +199,7 @@ export function TravelWorkspace({ session, active, rtmClient, channel, onReset }
   const policies = (review?.quote.privacyPolicies ?? []);
   const results = (snapshot?.options ?? []).filter(option => option.category === category);
   const canSubmit = enabled && !busy && openOperations.length === 0;
+  const unavailable = snapshot?.unavailableCategories?.[category];
 
   return <section className="travel-workspace" aria-label="Your test trip">
     <div className="travel-topline"><span className="travel-test-label">Duffel test bookings · no real tickets or charges</span>
@@ -204,6 +210,9 @@ export function TravelWorkspace({ session, active, rtmClient, channel, onReset }
       <button type="button" aria-pressed={view === 'itinerary'} onClick={() => setView('itinerary')}>Your trip <span>{snapshot?.bookings.length ?? 0}</span></button>
     </nav>
     {!session && <p className="travel-hint">Start the voice assistant to search and book. You can speak or use these controls.</p>}
+    {snapshot?.searchError && snapshot.category === category && !error && !unavailable && view === 'search' && <p className="travel-error" role="alert">{snapshot.searchError.message}</p>}
+    {unavailable && error !== unavailable && <p className="travel-hint">{unavailable}</p>}
+    {session && active && !liveUpdates && <p className="travel-hint">Automatic trip updates are unavailable. Use Refresh to check a pending booking.</p>}
     {syncError && <p className="travel-error" role="alert">{syncError}</p>}
     {error && <div className="travel-error" role="alert">{error}{retryMessage && <Button size="sm" variant="outline" disabled={busy || !active} onClick={() => {
       if (!session) return;
@@ -218,7 +227,7 @@ export function TravelWorkspace({ session, active, rtmClient, channel, onReset }
       </div>
       {category === 'car' ? <div className="travel-fields"><label>Pickup time<input type="time" value={pickupTime} onChange={e => setPickupTime(e.target.value)} required /></label><label>Drop-off time<input type="time" value={dropoffTime} onChange={e => setDropoffTime(e.target.value)} required /></label></div> : <label className="travel-adults">Adults<select value={adults} onChange={e => setAdults(Number(e.target.value) as 1 | 2)}><option value="1">1 fictional adult</option><option value="2">2 fictional adults</option></select></label>}
       {category === 'car' && <p className="travel-hint">Seeded adult driver · pay-at-counter test rates · no card details</p>}
-      <Button type="submit" disabled={!canSubmit}>{busy ? 'Searching…' : `Search ${category === 'flight' ? 'flights' : category === 'stay' ? 'stays' : 'cars'}`}<ArrowRight size={16} /></Button>
+      <Button type="submit" disabled={!canSubmit || !!unavailable}>{busy ? 'Searching…' : `Search ${category === 'flight' ? 'flights' : category === 'stay' ? 'stays' : 'cars'}`}<ArrowRight size={16} /></Button>
     </fieldset></form>}
     {view === 'results' && <div className="travel-results"><div className="travel-section-heading"><Button variant="ghost" size="sm" onClick={() => setView('search')}><ArrowLeft size={14} /> Change search</Button><h2>{results.length ? 'Compare your options' : 'No options found'}</h2><p>{results.length ? 'Select an option to see details. Selection does not book.' : 'Try different dates or ask the assistant for another search.'}</p></div>
       {results.map(option => <article key={option.id} className="travel-result"><div><h3>{option.title}</h3><p>{option.subtitle}</p><p className="travel-price">{money(option.total)} <span>total</span></p></div><Button variant="outline" disabled={!canSubmit} onClick={() => void command({ action: 'select', offerId: option.id })}>Details <ArrowRight size={14} /></Button></article>)}

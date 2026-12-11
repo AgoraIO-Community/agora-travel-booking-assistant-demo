@@ -11,7 +11,7 @@ export type Review = { id: string; confirmationId: string; kind: 'book' | 'cance
 export type TravelState = {
   id: string; revision: number; category: TravelCategory; channel: string; closed: boolean;
   options: TravelOption[]; selected?: TravelOption; review?: Review; bookings: TravelBooking[];
-  operations: Operation[]; view: string; searchGeneration: number; createdAt: number;
+  operations: Operation[]; unavailableCategories?: Partial<Record<TravelCategory, string>>; searchError?: { code: string; message: string }; view: string; searchGeneration: number; createdAt: number;
 };
 export type PublicOption = Omit<TravelOption, 'providerData'>;
 export type PublicBooking = Omit<TravelBooking, 'providerData'>;
@@ -30,6 +30,7 @@ function publicOption(option: TravelOption): PublicOption {
 }
 export function snapshot(state: TravelState): TravelSnapshot {
   return {
+    unavailableCategories: state.unavailableCategories, searchError: state.searchError,
     id: state.id, revision: state.revision, category: state.category, closed: state.closed, view: state.view,
     options: state.options.map(publicOption), selected: state.selected ? publicOption(state.selected) : undefined,
     review: state.review ? { id: state.review.id, confirmationId: state.review.confirmationId, kind: state.review.kind, quote: publicOption(state.review.quote), expiresAt: state.review.expiresAt, bookingId: state.review.bookingId, refund: state.review.cancellation?.refund } : undefined,

@@ -26,7 +26,8 @@
     "npm:build": "node scripts/npm/build.mjs",
     "npm:test": "node scripts/npm/test.mjs",
     "worker": "node --env-file-if-exists=.env.local --import tsx scripts/travel-worker.ts",
-    "verify:travel": "node --import tsx scripts/verify-travel.ts && node --import tsx scripts/verify-travel-provider.ts"
+    "verify:travel": "node --import tsx scripts/verify-travel.ts && node --import tsx scripts/verify-travel-provider.ts && node --import tsx scripts/verify-travel-feedback.ts",
+    "test:travel:redis": "node --import tsx scripts/verify-travel-redis.ts"
   },
   "dependencies": {
     "@radix-ui/react-dropdown-menu": "^2.1.4",

@@ -26,7 +26,7 @@ Use English for repository content, including documentation, code comments, UI c
 
 ## Travel scope
 
-Flights + Stay + Car use Duffel test APIs, Redis shared state and a separately supervised worker. Use seeded fictional adults and clearly labeled provider test locations. No live credentials, payments or real personal data. Search/select/review/consent are shared voice/click commands. Queued or uncertain operations are not confirmed bookings. Preserve unresolved records across reset/restart and never blindly retry a provider write. See README and ARCHITECTURE for setup and limits.
+Flights + Stay + Car use Duffel test APIs, Redis shared state and a separately supervised worker. Use seeded fictional adults and clearly labeled provider test locations. No live credentials, payments or real personal data. Search/select/review/consent are shared voice/click commands. Queued or uncertain operations are not confirmed bookings. Search failures must never imply a booking was submitted. Keep category access gates session-scoped and use RTM/reconnect/focus/manual state recovery rather than periodic polling. Preserve unresolved records across reset/restart and never blindly retry a provider write. See README and ARCHITECTURE for setup and limits.
 
 ## Start here
 
@@ -59,7 +59,7 @@ Answer supported questions and continue useful advice after identifying one unav
 
 ## Verification and maintenance
 
-Run pnpm run verify for repository checks, lint, types, mocked API/startup, transcript/Inspector, scenario rules and production build. Keep synthetic checks, rendered UI, Docker and actual human speech evidence distinct.
+Run pnpm run verify for repository checks, lint, types, mocked API/startup, transcript/Inspector, scenario rules and production build. Configured startup tests must inspect the final SDK wire payload, not just tool factories. Run the opt-in test:travel:redis only against an isolated Redis database. Keep synthetic checks, rendered UI, Docker and actual human speech evidence distinct.
 
 Inspect actual desktop/mobile screenshots after visible changes, including direct entry and inline startup error/retry. Transcript changes also need live growth, hidden arrivals, paused history and Scroll to end checks.
 

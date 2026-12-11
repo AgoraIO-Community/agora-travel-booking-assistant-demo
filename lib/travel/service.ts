@@ -1,3 +1,4 @@
+import { ProviderError } from './provider';
 import { randomUUID } from 'node:crypto';
 import type { SearchInput, TravelProvider, TravelQuote } from './types';
 import { pending, snapshot, TravelError, type Review, type TravelState } from './state';
@@ -38,11 +39,29 @@ export class TravelService {
       case 'status': break;
       case 'search': {
         const input = criteriaInput(body);
+        const unavailable = state.unavailableCategories?.[input.category];
+        if (unavailable) throw new TravelError('provider_access_required', unavailable, 403);
         const generation = await this.store.update(id, s => {
-          requireOpen(s); s.searchGeneration++; s.review = undefined; s.selected = undefined;
+          requireOpen(s); s.searchError = undefined; s.searchGeneration++; s.review = undefined; s.selected = undefined;
           s.category = input.category; s.options = []; s.view = 'searching'; return s.searchGeneration;
         });
-        const options = await this.provider.search(input);
+        let options;
+        try { options = await this.provider.search(input); }
+        catch (error) {
+          const denied = error instanceof ProviderError && error.code === 'provider_access_required';
+          const label = input.category === 'stay' ? 'Stay' : input.category === 'car' ? 'Car' : 'Flight';
+          const message = denied
+            ? `${label} search is not available with this Duffel account. Check its access before starting a new session. No booking was submitted.`
+            : 'The search did not complete. Try again or choose another category. No booking was submitted.';
+          await this.store.update(id, s => {
+            if (s.searchGeneration !== generation || s.closed) return;
+            s.view = 'search';
+            s.searchError = { code: denied ? 'provider_access_required' : 'search_failed', message };
+            if (denied) s.unavailableCategories = { ...s.unavailableCategories, [input.category]: message };
+          });
+          if (denied) throw new TravelError('provider_access_required', message, 403);
+          throw error;
+        }
         await this.store.update(id, s => {
           requireOpen(s);
           if (s.searchGeneration !== generation) throw new TravelError('search_changed', 'A newer search replaced this result.', 409);
@@ -106,6 +125,8 @@ export class TravelService {
       }
       default: throw new TravelError('unknown_action', 'Unknown travel action.');
     }
-    return { ok: true, state: snapshot(await this.store.read(id)), agentMessage };
+    const current = snapshot(await this.store.read(id));
+    if (agentMessage) agentMessage = `Trip revision ${current.revision}. ${agentMessage}`;
+    return { ok: true, state: current, agentMessage };
   }
 }

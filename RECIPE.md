@@ -22,7 +22,7 @@ Install with `pnpm install --frozen-lockfile`. Start Redis, run `pnpm run doctor
 
 ## 6. Connect the UI
 
-The browser uses the same command handlers and signed browser scope. After committing a click it sends the server-generated context through toolkit sendText TEXT/APPEND. RTM announces changed revisions; browser refreshes sanitized state. Category cards use fixed templates, not generated HTML. Full-current-turn captions remain secondary to the trip workspace.
+The browser uses the same command handlers and signed browser scope. After committing a click it sends the server-generated context through toolkit sendText TEXT/APPEND. RTM announces changed revisions; browser refreshes sanitized state. Reconnect, focus and explicit Refresh recover missed events without periodic polling. Category cards use fixed templates, not generated HTML. Full-current-turn captions remain secondary to the trip workspace.
 
 ## 7. Verify
 
@@ -31,3 +31,5 @@ Run `pnpm run verify` and targeted `pnpm run verify:travel`. Capture live sandbo
 ## 8. Extend
 
 Replace provider/storage boundaries without moving authority into the browser. Document actual airline/hotel/car restrictions. Trains, attractions, real payment, accounts and flight changes are outside this version. Public deployment needs abuse controls. Preserve [third-party attribution](THIRD_PARTY_NOTICES.md), shared UIkit and token/RTC/RTM ownership.
+
+Provider access failures are shown per category and never imply a pending booking after a search. Use `TRAVEL_DIAGNOSTICS=true` for redacted startup/callback traces; see the README troubleshooting section. Configured SDK serialization and route failures are covered by `verify:travel`; isolated Redis concurrency/recovery is covered by the opt-in `test:travel:redis` command. Live speech and provider acceptance remain separate.

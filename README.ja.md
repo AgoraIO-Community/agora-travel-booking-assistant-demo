@@ -20,7 +20,7 @@ pnpm install --frozen-lockfile
 cp env.local.example .env.local
 ```
 
-`NEXT_PUBLIC_AGORA_APP_ID`、`NEXT_AGORA_APP_CERTIFICATE`、`DUFFEL_ACCESS_TOKEN`、`REDIS_URL`、32 文字以上の `TRAVEL_SESSION_SECRET`、HTTPS の `AGENT_TOOL_SERVER_URL` を設定します。任意の `AGORA_CUSTOMER_ID` / `AGORA_CUSTOMER_SECRET` はサーバー RTM 用です。通知欠落はポーリングで回復します。Duffel トークンは `duffel_test_` が必要です。
+`NEXT_PUBLIC_AGORA_APP_ID`、`NEXT_AGORA_APP_CERTIFICATE`、`DUFFEL_ACCESS_TOKEN`、`REDIS_URL`、32 文字以上の `TRAVEL_SESSION_SECRET`、HTTPS の `AGENT_TOOL_SERVER_URL` を設定します。任意の `AGORA_CUSTOMER_ID` / `AGORA_CUSTOMER_SECRET` はサーバー RTM 用です。通知欠落は再接続、ページのフォーカス、手動更新で回復します。Duffel トークンは `duffel_test_` が必要です。
 
 Redis 起動後、別々のターミナルで実行します。
 
@@ -46,3 +46,9 @@ Next は Vercel に配置でき、独立 worker は [Dockerfile.worker](Dockerfi
 [実装レシピ](RECIPE.md) · [構成](ARCHITECTURE.md) · [第三者ライセンス](THIRD_PARTY_NOTICES.md) · [ライセンス](LICENSE)
 
 既存 UIkit、Inspector、Build、フィードバック、10 分間セッション制御を維持します。公開 npm パッケージと main デプロイはこのブランチと異なる場合があります。[リリース手順](docs/npm-release.md)を参照してください。
+
+## トラブルシューティングの更新
+
+検索のアクセス拒否は、そのセッションの該当カテゴリのみ無効にします。検索失敗を予約処理中と表示しません。権限を有効にした後は新しいセッションを開始してください。RTM、再接続、ページのフォーカス、手動 Refresh で状態を復元し、定期ポーリングは行いません。サーバー RTM が未設定の場合は手動更新を案内します。
+
+`TRAVEL_DIAGNOSTICS=true` は機密情報を除いた起動とツールコールのログを有効にします。ブラウザーコンソールは送信段階と状態バージョンのみ記録し、本文は記録しません。送信成功はモデルによる状態取得の証明ではなく、後続の status コールを確認する必要があります。`verify:travel` は SDK の実際のシリアライズとエラー処理を検証します。`REDIS_URL=redis://127.0.0.1:6379/1 TRAVEL_REDIS_TEST=true pnpm run test:travel:redis` は隔離 Redis と模擬プロバイダーで競合と期限切れ worker の復旧を検証し、実音声や Redis プロセスの永続化検証とは区別します。

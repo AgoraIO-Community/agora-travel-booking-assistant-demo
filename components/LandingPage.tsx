@@ -105,6 +105,7 @@ export default function LandingPage() {
   const [agoraData, setAgoraData] = useState<AgoraTokenData | null>(null);
   const [rtmClient, setRtmClient] = useState<RTMClient | null>(null);
   const [agentJoinError, setAgentJoinError] = useState(false);
+  const [travelLiveUpdates, setTravelLiveUpdates] = useState(false);
   const [travelSession, setTravelSession] = useState<string>();
   const [travelUnavailableReason, setTravelUnavailableReason] = useState<string>();
   useEffect(() => {
@@ -187,6 +188,7 @@ export default function LandingPage() {
 
       // 3. All dependencies ready — store state and show conversation
       setTravelSession(agentData?.travelSession);
+      setTravelLiveUpdates(agentData?.rtmUpdates === true);
       try {
         if (agentData?.travelSession) window.sessionStorage.setItem(TRAVEL_SESSION_KEY, agentData.travelSession);
       } catch { /* Browser storage restrictions must not fake a failed provider operation. */ }
@@ -304,7 +306,7 @@ export default function LandingPage() {
     };
   }, [showConversation, agoraData, handleEndConversation]);
 
-  const travelWorkspace = <TravelWorkspace session={travelSession} active={showConversation}
+  const travelWorkspace = <TravelWorkspace session={travelSession} active={showConversation} liveUpdates={travelLiveUpdates}
     rtmClient={rtmClient} channel={agoraData?.channel} onReset={async () => {
       const stopped = await handleEndConversation();
       if (stopped) {

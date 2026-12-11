@@ -17,6 +17,7 @@ import { initialState, pending } from '@/lib/travel/state';
 import { travelStore } from '@/lib/travel/store';
 import { createTravelToken, verifyTravelToken } from '@/lib/travel/session';
 import { assertTestToken } from '@/lib/travel/provider';
+import { travelTrace } from '@/lib/travel/diagnostics';
 import { travelRtmEnabled } from '@/lib/travel/events';
 
 // agentUid identifies the AI in the RTC channel and shares its default with the client.
@@ -190,7 +191,9 @@ export async function POST(request: NextRequest) {
       debug: false, // enable debug to show restful API calls in the console
     });
 
+    travelTrace('agent_start', { enabled: scenarioTools.length > 0, toolNames: scenarioTools.map(tool => tool.function.name), toolOrigin, model: RUNTIME_PROFILE.reasoning.model });
     const agentId = await session.start();
+    travelTrace('agent_started', { enabled: scenarioTools.length > 0 });
 
     return NextResponse.json({
       agent_id: agentId,

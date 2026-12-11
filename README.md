@@ -28,9 +28,10 @@ Configure the actual values privately using [env.local.example](env.local.exampl
 | `NEXT_AGORA_APP_CERTIFICATE` | Server-side Agora certificate |
 | `DUFFEL_ACCESS_TOKEN` | Server-only `duffel_test_` token; live credentials are rejected |
 | `REDIS_URL` | Shared Redis connection for app and worker; no memory fallback |
+| `TRAVEL_DIAGNOSTICS` | Optional `true` enables redacted startup/callback/result trace events; no payloads or secrets |
 | `TRAVEL_SESSION_SECRET` | Random secret of at least 32 characters, shared by app/worker |
 | `AGENT_TOOL_SERVER_URL` | Public HTTPS app origin; use ngrok for local tool callbacks |
-| `AGORA_CUSTOMER_ID`, `AGORA_CUSTOMER_SECRET` | Optional server RTM publish credentials; polling recovers missed notifications |
+| `AGORA_CUSTOMER_ID`, `AGORA_CUSTOMER_SECRET` | Server RTM publish credentials for automatic updates; without them use Refresh |
 
 Request access to [Duffel Stays](https://duffel.com/docs/guides/getting-started-with-stays) and [Duffel Cars](https://duffel.com/docs/guides/getting-started-with-cars) in addition to Flights. Missing provider access fails honestly; there is no automatic fake inventory fallback.
 
@@ -75,3 +76,13 @@ See [implementation status and remaining live gates](docs/implementation-status.
 [Implementation recipe](RECIPE.md) · [Agent guide](AGENTS.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [License](LICENSE)
 
 The existing source-adopted UIkit components, Inspector, Build, feedback and ten-minute session controls remain. The published npm creator and hosted main demo may differ from this branch; see [maintainer release guidance](docs/npm-release.md).
+
+## Troubleshooting voice and provider access
+
+A Stay search denied by Duffel is shown as an account-access limitation, not a pending booking. That category is disabled for the current session; enable the product with Duffel and start a new session to retry. Other categories remain usable. No simulated inventory replaces a provider error.
+
+RTM triggers state refreshes. Reconnect, page focus and the Refresh button recover missed updates; there is no periodic snapshot polling. If server RTM publishing is not configured, the page explicitly asks you to use Refresh for pending bookings.
+
+Set `TRAVEL_DIAGNOSTICS=true` temporarily to see the configured tool names/origin and redacted callback stages in server logs. The browser console records `context_send` and `context_transport_accepted` with the trip revision, not the message text. Transport acceptance does not prove the model read it: look for a subsequent tool `status` callback and matching result revision. No callback at all requires inspecting the Agora session/tool execution and public HTTPS tunnel; provider success from a browser request alone does not prove the voice callback path.
+
+`pnpm run verify:travel` now checks the actual SDK's configured start payload through an intercepted HTTP transport, action-aware route errors, category access gating and shared browser/tool state. For isolated Redis checks, run `REDIS_URL=redis://127.0.0.1:6379/1 TRAVEL_REDIS_TEST=true pnpm run test:travel:redis`. This creates/removes only its temporary records and tests concurrent claims and expired-worker recovery with a mocked provider. It does not prove Redis process durability or live voice execution.

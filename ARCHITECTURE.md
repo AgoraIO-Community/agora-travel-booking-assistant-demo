@@ -13,7 +13,7 @@ The existing official Next quickstart `app/api/invite-agent/route.ts` and Clinic
 - `lib/travel/store.ts`: Redis atomic compare-and-set for whole session records plus a pending-session index in one Lua commit. Both keys use the same Redis hash tag. No write/dispatch gap exists: saving an operation atomically makes it visible to the worker.
 - `lib/travel/service.ts`: authoritative search, selection, reviews, confirmation and reset. Quotes/references are session-owned. Browser and managed tools call the same handlers.
 - `scripts/travel-worker.ts`: separately supervised process reads durable Redis dispatch records. `lib/travel/worker.ts` claims work with a lease/fencing token. Expired running work becomes reconciling rather than another create request.
-- `lib/travel/events.ts`: versioned RTM invalidation; browser fetches sanitized snapshot. Polling/focus recovery covers missed notifications. Provider internals never reach the model/browser.
+- `lib/travel/events.ts`: versioned RTM invalidation; browser fetches sanitized snapshot. Reconnect/focus/manual recovery covers missed notifications without periodic polling; invalidations during an in-flight fetch are coalesced into a follow-up read. Provider internals never reach the model/browser.
 
 The accepted operation returns pending immediately. Worker success commits a provider result before notifying. Browser sends an APPEND context message asking the agent to read status; it never fabricates a spoken success. A network timeout after submission remains reconciling. Bounded provider metadata lookup can remain inconclusive; operator review may be necessary. Cars webhook delivery is not yet used; reconciliation queries provider status/list endpoints.
 
@@ -30,3 +30,9 @@ The agent uses tools for every inventory, price and booking fact. Each category 
 ## Deployment and validation
 
 Next can run on Vercel; the persistent worker runs separately using Dockerfile.worker and shared Redis. No managed-service provisioning is included. Test mode is enforced server-side. Public demos still need abuse controls beyond this recipe's session tokens. See [README](README.md), [provider contracts](docs/travel-provider.md) and [recipe](RECIPE.md). Automated tests are fixture-backed; live access, speech and real callbacks are separate gates.
+
+## Failure and diagnostic boundaries
+
+Failed searches return to an explicit search-error state and publish the revised snapshot. Access denial gates only the denied category for that session. A stale failed search cannot replace a newer successful search. Provider read failures never claim a booking may be processing; uncertain provider mutations remain a distinct outcome.
+
+Optional `TRAVEL_DIAGNOSTICS` logs only fixed trace metadata (action, request ID, revision, status, tool names/origin/model). It never logs request bodies, authorization or provider records. SDK wire regression tests verify tools survive preset serialization, but real model tool selection and callback reachability still require live evidence.

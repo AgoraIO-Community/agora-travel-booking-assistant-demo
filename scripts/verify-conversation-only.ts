@@ -40,6 +40,8 @@ async function main() {
   const { POST } = await import('../app/api/invite-agent/route');
   const originalCreate = Agent.prototype.createSession;
   const originalOrigin = process.env.TOP_TEN_SCENARIO_TOOL_BASE_URL;
+  const originalToolOrigin = process.env.AGENT_TOOL_SERVER_URL;
+  delete process.env.AGENT_TOOL_SERVER_URL;
   let captured: Agent | null = null;
   let sessionOptions: unknown;
   let starts = 0;
@@ -69,6 +71,8 @@ async function main() {
     assert.equal(starts, 2);
   } finally {
     Agent.prototype.createSession = originalCreate;
+    if (originalToolOrigin === undefined) delete process.env.AGENT_TOOL_SERVER_URL;
+    else process.env.AGENT_TOOL_SERVER_URL = originalToolOrigin;
     if (originalOrigin === undefined) delete process.env.TOP_TEN_SCENARIO_TOOL_BASE_URL;
     else process.env.TOP_TEN_SCENARIO_TOOL_BASE_URL = originalOrigin;
   }
