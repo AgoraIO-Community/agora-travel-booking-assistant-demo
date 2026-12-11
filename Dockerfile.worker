@@ -1,0 +1,12 @@
+FROM node:24-alpine
+WORKDIR /app
+RUN npm install -g pnpm@9.15.9
+COPY package.json pnpm-lock.yaml ./
+COPY scripts/record-install-time.mjs ./scripts/
+RUN CI=true pnpm install --frozen-lockfile
+COPY tsconfig.json ./
+COPY lib ./lib
+COPY scripts/travel-worker.ts ./scripts/
+RUN addgroup -S worker && adduser -S worker -G worker
+USER worker
+CMD ["pnpm", "run", "worker"]

@@ -31,7 +31,7 @@ async function main() {
   const config = getScenarioConfig();
   assert.equal(getScenarioPresentation().id, config.id);
   assert.deepEqual(getScenarioTools(), []);
-  assert.match(getScenarioPrompt(), /conversation-only|No external tools/);
+  assert.match(getScenarioPrompt(), /Travel tools are unavailable/);
   const landing = fs.readFileSync('components/LandingPage.tsx', 'utf8');
   assert.doesNotMatch(landing, /api\/scenarios|shopping_session_id|event_session_id|followUpApi|useShopping|useFollowUps/);
 
@@ -40,6 +40,8 @@ async function main() {
   const { POST } = await import('../app/api/invite-agent/route');
   const originalCreate = Agent.prototype.createSession;
   const originalOrigin = process.env.TOP_TEN_SCENARIO_TOOL_BASE_URL;
+  const originalToolOrigin = process.env.AGENT_TOOL_SERVER_URL;
+  delete process.env.AGENT_TOOL_SERVER_URL;
   let captured: Agent | null = null;
   let sessionOptions: unknown;
   let starts = 0;
@@ -69,9 +71,11 @@ async function main() {
     assert.equal(starts, 2);
   } finally {
     Agent.prototype.createSession = originalCreate;
+    if (originalToolOrigin === undefined) delete process.env.AGENT_TOOL_SERVER_URL;
+    else process.env.AGENT_TOOL_SERVER_URL = originalToolOrigin;
     if (originalOrigin === undefined) delete process.env.TOP_TEN_SCENARIO_TOOL_BASE_URL;
     else process.env.TOP_TEN_SCENARIO_TOOL_BASE_URL = originalOrigin;
   }
-  console.log('Conversation-only startup, disabled tools and business-free page passed: ' + config.id);
+  console.log('Unconfigured voice startup and transcript regression checks passed: ' + config.id);
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

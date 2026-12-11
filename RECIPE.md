@@ -1,70 +1,35 @@
-# Agora Travel Booking Assistant Demo
+# Travel booking recipe
 
-## 1. Overview
+## 1. Outcome
 
-Plan a Bar Harbor or Acadia trip, compare fictional hotels and confirm a simulated stay. This first version is conversation-only with explicitly fictional simulation. No business data lookup, external tools, database, record writes, saved results, or cross-session business history are available. You may guide the configured simulated booking or trial enrollment and, only after explicit confirmation of the complete selection, say it is confirmed for this demo conversation. A simulated confirmation is an unsaved verbal recap, not a real reservation, inventory lock, submitted request, payment or external action. Do not invent an order number, confirmation code, email, callback or persistent record. Keep choices and corrections only in the current conversation. Never imply another session or a real business can retrieve this recap. Do not request passwords, verification codes, payment details or unnecessary personal identifiers.
+Build an Agora voice-and-click assistant for Flights + Stay + Car through Duffel test APIs. Every category uses search → selection → refreshed review → explicit consent → asynchronous booking → provider receipt. No real travel or charge occurs.
 
-## 2. Try the Demo
+## 2. Dependencies
 
-Run the app using [local setup](README.md#run-it). Choose `Review travel plans`, allow microphone access and try:
+Node.js 24, pnpm 9.15.9, Agora Conversational AI, Duffel test token with Flights/Stays/Cars access, persistent Redis and a separately supervised worker. See [README](README.md) for exact configuration and commands.
 
-- I would like to change my trip. What should I prepare?
-- Help me summarize a question for my travel provider.
+## 3. Configure
 
-Ask for a verbal recap before ending. Only the current page retains the transcript and session diagnostics; no business record is created.
+Preserve `.env.local`; use `env.local.example`. Set Agora credentials, `DUFFEL_ACCESS_TOKEN`, `REDIS_URL`, `TRAVEL_SESSION_SECRET`, and public HTTPS `AGENT_TOOL_SERVER_URL`. RTM publish uses optional Agora Customer ID/Secret. Keep all provider/worker secrets server-side. Do not use live Duffel credentials.
 
-## 3. Architecture & Tech Stack
+## 4. Run
 
-The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js only signs credentials and starts/stops the managed Agent. No business session, data API, local file store or persistent application database is required. Native Node.js, Docker and a Next.js-compatible serverless deployment use the same conversation flow. Actual hosted voice acceptance remains a separate check.
+Install with `pnpm install --frozen-lockfile`. Start Redis, run `pnpm run doctor`, `pnpm run dev` and `pnpm run worker` in separate terminals. Configure ngrok HTTPS origin for callbacks. Start only this demo while testing. A Next-only deployment cannot execute queued bookings.
 
-Next.js 16, React 19, TypeScript, agora-agents, Agora RTC/RTM and the adopted agent-ui components provide the existing voice lifecycle.
+## 5. Follow the tool flow
 
-## 4. Prerequisites & Configuration
+`search_travel` returns exact options; `select_travel_option` selects one; `prepare_travel_booking` refreshes terms. `confirm_travel_booking` consumes the reviewed confirmation and atomically queues work. `get_travel_status` returns the authoritative result. Cancellation has a separate prepare/confirm flow. All provider data remains server-owned; inspect [architecture](ARCHITECTURE.md).
 
-Use Node.js 24, pnpm 9.15.9 and an Agora project with RTC, Signaling and Conversational AI. Configure `env.local.example` in `.env.local`.
+## 6. Connect the UI
 
-| Variable | Required | Exposure |
-| --- | --- | --- |
-| `NEXT_PUBLIC_AGORA_APP_ID` | Yes | Public; build and runtime |
-| `NEXT_AGORA_APP_CERTIFICATE` | Yes | Server runtime only |
+The browser uses the same command handlers and signed browser scope. After committing a click it sends the server-generated context through toolkit sendText TEXT/APPEND. RTM announces changed revisions; browser refreshes sanitized state. Reconnect, focus and explicit Refresh recover missed events without periodic polling. Category cards use fixed templates, not generated HTML. Full-current-turn captions remain secondary to the trip workspace.
 
-The default managed pipeline needs no vendor key. Business-tool origins and business-storage variables are not used.
+## 7. Verify
 
-## 5. Quick Start
+Run `pnpm run verify` and targeted `pnpm run verify:travel`. Capture live sandbox and voice evidence separately. Cover all categories, changed quotes, duplicate requests, crashed worker, ambiguous provider outcomes, mixed-success itinerary, policy acceptance and reset with pending work. No simulated fixture response may silently replace a provider failure.
 
-~~~bash
-pnpm install --frozen-lockfile
-pnpm run doctor
-pnpm run dev
-~~~
+## 8. Extend
 
-Create .env.local from env.local.example only when absent, fill the two required values, and open http://localhost:3000. Keep existing credentials when reusing a checkout.
+Replace provider/storage boundaries without moving authority into the browser. Document actual airline/hotel/car restrictions. Trains, attractions, real payment, accounts and flight changes are outside this version. Public deployment needs abuse controls. Preserve [third-party attribution](THIRD_PARTY_NOTICES.md), shared UIkit and token/RTC/RTM ownership.
 
-## 6. How It Works
-
-The start action requests a combined RTC/RTM token and starts the managed Agent with only requester_id and channel_name. The assistant follows lib/agent-config.ts. No business session is created before voice startup, and legacy tool environment variables cannot enable business operations.
-
-See [current capabilities](README.md#what-you-can-do) for the conversation boundary and [verification guidance](AGENTS.md#verification-and-maintenance) for checks.
-
-Each session ends automatically after 10 minutes; choose Start again to continue.
-
-## 7. Customize for Your Business
-
-Edit lib/agent-config.ts for the role, workflow, greeting and static public reference material. Edit lib/presentation.ts for the scenario entry and visible identity. Keep lib/runtime-profile.ts aligned with the invite route. Adding business integrations is outside this first version.
-
-## 8. Deployment & Validation
-
-Follow [deployment instructions](README.md#deployment). Run pnpm run verify; run pnpm run verify:docker separately when checking the container. Supply the public App ID at build and runtime and keep the App Certificate server-only.
-
-Mocked startup and build checks do not establish real speech quality or hosted connectivity. Verify actual two-way speech, transcript, interruptions, error handling and clean stop with real project credentials.
-
-## Usage FAQ
-
-Choose FAQ in the header to read scenario-specific usage answers in a right-side drawer. It is available before starting a conversation and does not start a session.
-
-
-## Phase-one conversation update — 2026-11-08
-
-Plan a Bar Harbor or Acadia trip, compare fictional hotels and confirm a simulated stay. This first version is conversation-only with explicitly fictional simulation. No business data lookup, external tools, database, record writes, saved results, or cross-session business history are available. You may guide the configured simulated booking or trial enrollment and, only after explicit confirmation of the complete selection, say it is confirmed for this demo conversation. A simulated confirmation is an unsaved verbal recap, not a real reservation, inventory lock, submitted request, payment or external action. Do not invent an order number, confirmation code, email, callback or persistent record. Keep choices and corrections only in the current conversation. Never imply another session or a real business can retrieve this recap. Do not request passwords, verification codes, payment details or unnecessary personal identifiers.
-
-See [current capabilities](README.md#what-you-can-do), the [conversation contract](ARCHITECTURE.md#conversation-behavior) and [verification guidance](AGENTS.md#verification-and-maintenance). Tools remain disabled, and no persistent business operations are provided.
+Provider access failures are shown per category and never imply a pending booking after a search. Use `TRAVEL_DIAGNOSTICS=true` for redacted startup/callback traces; see the README troubleshooting section. Configured SDK serialization and route failures are covered by `verify:travel`; isolated Redis concurrency/recovery is covered by the opt-in `test:travel:redis` command. Live speech and provider acceptance remain separate.
