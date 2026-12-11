@@ -12,7 +12,12 @@ import { ClientStartRequest, AgentResponse } from '@/types/conversation';
 import { DEFAULT_AGENT_UID, TOKEN_LIFETIME_SECONDS } from '@/lib/agora';
 import { RUNTIME_PROFILE } from '@/lib/runtime-profile';
 import { getScenarioConfig, getScenarioPrompt } from '@/lib/agent-config';
-import { getScenarioTools } from '@/lib/agent-tools';
+import { getScenarioTools, getAgentToolServerUrl } from '@/lib/agent-tools';
+import { initialState, pending } from '@/lib/travel/state';
+import { travelStore } from '@/lib/travel/store';
+import { createTravelToken, verifyTravelToken } from '@/lib/travel/session';
+import { assertTestToken } from '@/lib/travel/provider';
+import { travelRtmEnabled } from '@/lib/travel/events';
 
 // agentUid identifies the AI in the RTC channel and shares its default with the client.
 const agentUid = String(DEFAULT_AGENT_UID);
@@ -47,7 +52,26 @@ export async function POST(request: NextRequest) {
     // AgoraClient authenticates API calls to the Agora Conversational AI service.
     // area: change to Area.EU or Area.AP for European or Asia-Pacific deployments.
     const scenario = getScenarioConfig();
-    const scenarioTools = getScenarioTools();
+    const toolOrigin = getAgentToolServerUrl();
+    let travelSession: string | undefined;
+    let scenarioTools = getScenarioTools();
+    if (toolOrigin) {
+      assertTestToken();
+      if (body.travelSession) {
+        const previous = verifyTravelToken(body.travelSession);
+        if (previous?.role === 'browser') {
+          const old = await travelStore.read(previous.id);
+          if (pending(old)) return NextResponse.json({ error: 'Your previous test booking is still being checked. Refresh its status before starting again.' }, { status: 409 });
+          await travelStore.update(previous.id, s => { s.closed = true; });
+        }
+      }
+      const state = initialState(channel_name);
+      const browserToken = createTravelToken(state.id, 'browser');
+      const toolToken = createTravelToken(state.id, 'tool');
+      await travelStore.create(state);
+      travelSession = browserToken;
+      scenarioTools = getScenarioTools(toolOrigin, toolToken);
+    }
     // The explicit builder avoids the SDK 2.14 / agora-token 2.0.7
     // positional-argument mismatch that otherwise creates a one-second token.
     const token = ConvoAITokenBuilder.buildToken(
@@ -65,7 +89,7 @@ export async function POST(request: NextRequest) {
     // Omit vendor API keys for supported models — AgentKit infers reseller presets on start (see Agora Console / billing).
     const agent = new Agent({
       client,
-      instructions: getScenarioPrompt(scenario.id),
+      instructions: getScenarioPrompt(scenario.id, scenarioTools.length > 0),
       greeting: scenario.greeting,
       failureMessage: 'Please wait a moment.',
       maxHistory: 50,
@@ -89,8 +113,8 @@ export async function POST(request: NextRequest) {
         },
       },
       // RTM is required for transcript events in the browser client.
-      // This first version never enables business tools.
-      advancedFeatures: { enable_rtm: true, enable_tools: false },
+      // Tools execute authenticated sandbox commands.
+      advancedFeatures: { enable_rtm: true, enable_tools: scenarioTools.length > 0 },
       // Required for browser RTM events:
       // - data_channel: 'rtm' enables RTM delivery path for state/metrics/errors
       // - enable_error_message emits AGENT_ERROR payloads
@@ -120,11 +144,11 @@ export async function POST(request: NextRequest) {
           model: RUNTIME_PROFILE.reasoning.model,
           greetingMessage: scenario.greeting,
           failureMessage: 'Please wait a moment.',
-          maxHistory: 15,
+          maxHistory: 50,
           tools: scenarioTools.length > 0 ? scenarioTools : undefined,
           params: {
             max_tokens: 1024,
-            temperature: 0.7,
+            temperature: 0.2,
             top_p: 0.95,
           },
         }),
@@ -135,9 +159,9 @@ export async function POST(request: NextRequest) {
         //   model: 'gpt-4o-mini',
         //   greetingMessage: scenario.greeting,
         //   failureMessage: 'Please wait a moment.',
-        //   maxHistory: 15,
+        //   maxHistory: 50,
         //   maxTokens: 1024,
-        //   temperature: 0.7,
+        //   temperature: 0.2,
         //   topP: 0.95,
         // }),
       )
@@ -172,6 +196,9 @@ export async function POST(request: NextRequest) {
       agent_id: agentId,
       create_ts: Math.floor(Date.now() / 1000),
       state: 'RUNNING',
+      travelSession,
+      travelEnabled: scenarioTools.length > 0,
+      rtmUpdates: scenarioTools.length > 0 && travelRtmEnabled(),
     } as AgentResponse);
   } catch (error) {
     console.error('Error starting conversation:', error);

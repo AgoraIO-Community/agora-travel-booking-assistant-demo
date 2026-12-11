@@ -13,6 +13,7 @@ import { ScenarioInspector } from './ScenarioInspector';
 import { DeveloperGuide } from './DeveloperGuide';
 import { ConversationPanel } from './agent-ui/conversation-panel';
 import { Button } from './ui/button';
+import { TravelWorkspace } from './TravelWorkspace';
 
 import { useState, useRef, Suspense, useEffect, useCallback } from 'react';
 import dynamic from 'next/dynamic';
@@ -68,6 +69,7 @@ const AgoraProvider = dynamic(
 );
 
 const SESSION_LIMIT_MS = 10 * 60 * 1000;
+const TRAVEL_SESSION_KEY = 'agora-travel-session';
 
 export default function LandingPage() {
   const [showConversation, setShowConversation] = useState(false);
@@ -103,6 +105,12 @@ export default function LandingPage() {
   const [agoraData, setAgoraData] = useState<AgoraTokenData | null>(null);
   const [rtmClient, setRtmClient] = useState<RTMClient | null>(null);
   const [agentJoinError, setAgentJoinError] = useState(false);
+  const [travelSession, setTravelSession] = useState<string>();
+  const [travelUnavailableReason, setTravelUnavailableReason] = useState<string>();
+  useEffect(() => {
+    try { setTravelSession(window.sessionStorage.getItem(TRAVEL_SESSION_KEY) || undefined); }
+    catch { /* Storage may be unavailable; the current-page session still works. */ }
+  }, []);
 
   const handleStartConversation = async () => {
     if (isLoading || showConversation) return;
@@ -114,6 +122,16 @@ export default function LandingPage() {
     setAgentJoinError(false);
 
     try {
+      // Restore only a scoped capability; Redis remains the source of trip and operation state.
+      if (travelSession) {
+        const priorResponse = await fetch('/api/travel', { headers: { Authorization: `Bearer ${travelSession}` }, cache: 'no-store' });
+        const priorResult = await priorResponse.json();
+        if ((!priorResponse.ok || !priorResult.ok) && priorResult.code !== 'session_closed') throw new Error(priorResult.message || 'Could not check your previous test session.');
+        if (priorResult.state?.operations?.some((operation: { status: string }) => ['queued', 'running', 'reconciling'].includes(operation.status))) {
+          throw new Error('Your previous booking is still processing. Wait for its result before starting another test.');
+        }
+      }
+      setTravelUnavailableReason(undefined);
       // 1. Fetch RTC token + channel
       // console.log('Fetching Agora token...');
       const agoraResponse = await fetch('/api/generate-agora-token');
@@ -137,6 +155,7 @@ export default function LandingPage() {
           body: JSON.stringify({
             requester_id: responseData.uid,
             channel_name: responseData.channel,
+            travelSession,
           } as ClientStartRequest),
         })
           .then(async (res) => {
@@ -167,11 +186,16 @@ export default function LandingPage() {
       ]);
 
       // 3. All dependencies ready — store state and show conversation
+      setTravelSession(agentData?.travelSession);
+      try {
+        if (agentData?.travelSession) window.sessionStorage.setItem(TRAVEL_SESSION_KEY, agentData.travelSession);
+      } catch { /* Browser storage restrictions must not fake a failed provider operation. */ }
+      setTravelUnavailableReason(agentData?.travelUnavailableReason || (agentData && !agentData.travelEnabled ? 'Travel booking is not configured. The assistant cannot submit bookings in this setup.' : undefined));
       setRtmClient(rtm);
       setAgoraData({ ...responseData, agentId: agentData?.agent_id, startedAt: Date.now() });
       setShowConversation(true);
     } catch (err) {
-      setError(`Could not connect to ${getScenarioPresentation().name}. Please try again.`);
+      setError(err instanceof Error ? err.message : `Could not connect to ${getScenarioPresentation().name}. Please try again.`);
       console.error('Error starting conversation:', err);
     } finally {
       setIsLoading(false);
@@ -216,7 +240,7 @@ export default function LandingPage() {
   );
 
   const handleEndConversation = useCallback(async () => {
-    if (stopInFlight.current) return;
+    if (stopInFlight.current) return false;
     stopInFlight.current = true;
     setEnding(true);
     setError(null);
@@ -242,11 +266,13 @@ export default function LandingPage() {
           Date.now() >= agoraData.startedAt + SESSION_LIMIT_MS,
       );
       endSession();
+      return true;
     } catch (err) {
       console.error('Error ending voice session:', err);
       setError(
         'Could not end the conversation. Your session is still open. Try ending it again.',
       );
+      return false;
     } finally {
       stopInFlight.current = false;
       setEnding(false);
@@ -278,15 +304,26 @@ export default function LandingPage() {
     };
   }, [showConversation, agoraData, handleEndConversation]);
 
+  const travelWorkspace = <TravelWorkspace session={travelSession} active={showConversation}
+    rtmClient={rtmClient} channel={agoraData?.channel} onReset={async () => {
+      const stopped = await handleEndConversation();
+      if (stopped) {
+        setTravelSession(undefined);
+        try { window.sessionStorage.removeItem(TRAVEL_SESSION_KEY); } catch { /* No persistent booking data lives here. */ }
+      }
+      return stopped;
+    }} />;
+
   return (
-    <ScenarioShell ui={ui} active={showConversation} loading={isLoading} error={error} disabled={false} onStart={handleStartConversation} endedByTimeout={endedByTimeout}
+    <ScenarioShell ui={ui} active={showConversation} loading={isLoading} error={error} disabled={false} onStart={handleStartConversation} endedByTimeout={endedByTimeout} workspace={travelWorkspace}
       onBuild={openBuild} buildOpen={buildOpen} onBuildOpenChange={setBuildOpen} onCloseBuildAutoFocus={restoreBuildFocus}
     >
+      {travelUnavailableReason && <p className="travel-error" role="status">{travelUnavailableReason}</p>}
       {agentJoinError && <p role="alert">The assistant could not connect. End this session and try again.</p>}
       {error && <p className="demo-workspace-fallback" role="alert">{error}</p>}
       {showConversation && agoraData && rtmClient && <Suspense fallback={<LoadingSkeleton />}><ErrorBoundary><AgoraProvider>
-        <ConversationComponent agoraData={agoraData} rtmClient={rtmClient} onTokenWillExpire={handleTokenWillExpire} onEndConversation={handleEndConversation}
-          onBuild={openBuild}
+        <ConversationComponent agoraData={agoraData} rtmClient={rtmClient} onTokenWillExpire={handleTokenWillExpire} onEndConversation={async () => { await handleEndConversation(); }}
+          onBuild={openBuild} workspace={travelWorkspace}
           onActivityChange={ui.setActivity} onInspectionChange={ui.setInspection} ending={ending} sessionTimeRemaining={sessionTimeRemaining}
           startupError={agentJoinError ? "The assistant could not connect. End this session and try again." : undefined} />
       </AgoraProvider></ErrorBoundary></Suspense>}
@@ -313,7 +350,7 @@ function useScenarioUi() {
 
 type ScenarioUi = ReturnType<typeof useScenarioUi>;
 
-function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, onBuild, buildOpen, onBuildOpenChange, onCloseBuildAutoFocus, children, business, endedByTimeout = false }: {
+function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, onBuild, buildOpen, onBuildOpenChange, onCloseBuildAutoFocus, children, business, workspace, endedByTimeout = false }: {
   ui: ScenarioUi;
   active: boolean;
   loading: boolean;
@@ -326,6 +363,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
   onCloseBuildAutoFocus: (event: Event) => void;
   children: ReactNode;
   business?: ReactNode;
+  workspace?: ReactNode;
   endedByTimeout?: boolean;
 }) {
   const scenario = getScenarioPresentation();
@@ -338,7 +376,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
     ? { ...ui.inspection, lifecycle: 'error', agentState: 'error', events: [...ui.inspection.events, { id: 'session-error', time: ui.inspection.startedAt ?? 0, kind: 'error', label: 'Session needs attention', detail: error }] }
     : ui.inspection;
   return (
-    <div className="demo-shell">
+    <div className="demo-shell travel-shell">
       <Dialog>
         <ScenarioIdentity
           scenario={scenario}
@@ -363,7 +401,8 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
                 )}
               </div>
             </div>
-            <ConversationPanel id="last-session-transcript" name={scenario.name} messages={inspection.messages} pending={false} voiceState="ended" className="demo-conversation" />
+            {workspace}
+            <details className="travel-history"><summary>Review conversation</summary><ConversationPanel id="last-session-transcript" name={scenario.name} messages={inspection.messages} pending={false} voiceState="ended" className="demo-conversation" /></details>
             <div className="demo-ended-actions">
               <Button variant="outline" disabled={disabled || loading} onClick={onStart}>Start again</Button>
               <Button onClick={onBuild}>Build Now</Button>
@@ -371,7 +410,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
             <PostCallFeedback />
           </section>
         ) : (
-          <QuickstartPreCallCard scenario={scenario} isLoading={loading} disabled={disabled} error={error} onStart={onStart} onBuild={onBuild} onRequestUseCase={() => setFeedbackPlacement('pre_call')} />
+          <><QuickstartPreCallCard scenario={scenario} isLoading={loading} disabled={disabled} error={error} onStart={onStart} onBuild={onBuild} onRequestUseCase={() => setFeedbackPlacement('pre_call')} />{workspace}</>
         )}
       </ConversationWorkspace>
       {business ? <section className="demo-business" aria-label={`${scenario.name} details`}>{business}</section> : null}

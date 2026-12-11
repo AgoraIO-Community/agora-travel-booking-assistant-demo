@@ -2,167 +2,76 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
-A travel planning voice AI demo built with Agora and Next.js. Discuss a Bar Harbor or Acadia trip, compare fictional hotels, and walk through a simulated hotel booking.
+A voice-and-click trip workspace for **Flights + Stay + Car** using Duffel test APIs. No real ticket, hotel room, rental or charge is created. This branch adds provider adapters and a Redis-backed worker; actual account access and voice acceptance must be verified before deployment.
 
-**[Try the live demo →](https://agora-travel-booking-assistant-demo.vercel.app/?utm_source=github&utm_medium=referral&utm_campaign=recipes_top10&utm_content=readme_live_demo_v1)**
+## What you can do
 
-**[Explore more voice AI demos on Agora Recipes →](https://recipes.agora.io/topics/popular-use-cases?utm_source=github&utm_medium=referral&utm_campaign=recipes_top10&utm_content=readme_topics_v1#recipes)**
+Search and compare sandbox options, refresh a quote, explicitly confirm an individual test booking, inspect its receipt and request supported cancellation. Flights use fictional adults; hotels/cars use Duffel's special test location, visibly labeled. Prices/schedules are test data. No real identities, payments, trains, activities, cross-device accounts or flight changes.
 
-[![Agora](https://img.shields.io/badge/Voice_AI-Agora-099DFD)](https://www.agora.io/en/products/conversational-ai-engine/)
-[![Next.js](https://img.shields.io/badge/Next.js-black?logo=nextdotjs&logoColor=white)](https://nextjs.org/docs)
-[![MIT License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+The tool returns pending promptly. A separate worker calls Duffel, stores its result and notifies the UI through RTM. An uncertain response stays “Checking result” rather than falsely becoming a failed or confirmed booking. Voice and clicks use the same state. Reset closes this test session after operations resolve; it does not cancel provider bookings.
 
-[Features](#features) · [Tech stack](#tech-stack) · [Run locally](#run-locally) · [Deploy to Vercel](#deploy-to-vercel) · [How it works](#how-it-works) · [Customize](#customize) · [FAQ](#faq) · [More](#more)
+## Run locally
 
-<!-- Recipes URL: add the published Agora Recipes page URL here. -->
-<!-- Video placement: add a linked cover image here once the actual demo video is ready. Show a traveler discussing Bar Harbor airport options, comparing two fictional hotels, and reviewing a simulated stay. Use a descriptive alt and public video URL. Verify playback or fallback links on GitHub and Recipes. -->
-
-<a id="what-you-can-do"></a>
-
-## Features
-
-- **Destination planning:** discuss dates, party needs, budget, and preferences for a Bar Harbor / Acadia trip.
-- **Airport options:** compare BHB, BGR, and PWM for getting to Bar Harbor and Acadia.
-- **Hotel comparisons:** explore configured fictional properties, room arrangements, locations, and example rates.
-- **Simulated booking:** review a stay recap and example total, then confirm or revise the conversational plan.
-- **Voice and transcript:** follow trip-planning questions and responses in audio and text.
-- **Feedback:** after a call, tell us how it went and what you want to build. If the demo is not your use case, choose **Don't see your use case?** under the start button. For a self-hosted demo, configure delivery in `lib/submit-feedback.ts` to collect responses.
-
-## Tech Stack
-
-- **Frontend:** Next.js, React, TypeScript.
-- **Voice AI:** Agora Conversational AI, Agents SDK, RTC and RTM.
-- **Models:** Deepgram STT, OpenAI LLM, MiniMax TTS.
-
-<a id="quick-start"></a>
-<a id="run-it"></a>
-<a id="try-it"></a>
-<a id="conversation"></a>
-
-## Getting Started
-
-### Create with npm
-
-Use Node.js 24 to create a complete editable project:
-
-```bash
-npx agora-travel-booking-assistant-demo@latest my-app
-cd my-app
-```
-
-Then follow the installation and configuration steps below. The destination must be new or empty; the creator does not install dependencies or configure credentials. `@latest` uses the latest published version, which may differ from this repository. Maintainers: see [npm releases and Vercel automation](https://github.com/AgoraIO-Community/agora-travel-booking-assistant-demo/blob/main/docs/npm-release.md).
-
-### Run Locally
-
-You need Node.js 24, pnpm 9.15.9, and an [Agora project](https://console.agora.io/) with Conversational AI enabled.
-
-**1. Install and configure**
-
-Clone or download this repository, then open a terminal in its directory.
+Use Node.js 24 and pnpm 9.15.9. Preserve existing `.env.local` credentials.
 
 ```bash
 pnpm install --frozen-lockfile
-
-if [ ! -f .env.local ]; then
-  cp env.local.example .env.local
-fi
+# Only when .env.local does not already exist:
+cp env.local.example .env.local
 ```
 
-Create or select a project in [Agora Console](https://console.agora.io/). Open **Manage credentials** and copy its **App ID** and **Primary certificate** into `.env.local` ([instructions](https://docs.agora.io/en/introduction/console-setup)):
+Configure the actual values privately using [env.local.example](env.local.example):
 
-```dotenv
-NEXT_PUBLIC_AGORA_APP_ID=your_agora_app_id
-NEXT_AGORA_APP_CERTIFICATE=your_agora_app_certificate
+| Variable | Purpose |
+| --- | --- |
+| `NEXT_PUBLIC_AGORA_APP_ID` | Public Agora project ID |
+| `NEXT_AGORA_APP_CERTIFICATE` | Server-side Agora certificate |
+| `DUFFEL_ACCESS_TOKEN` | Server-only `duffel_test_` token; live credentials are rejected |
+| `REDIS_URL` | Shared Redis connection for app and worker; no memory fallback |
+| `TRAVEL_SESSION_SECRET` | Random secret of at least 32 characters, shared by app/worker |
+| `AGENT_TOOL_SERVER_URL` | Public HTTPS app origin; use ngrok for local tool callbacks |
+| `AGORA_CUSTOMER_ID`, `AGORA_CUSTOMER_SECRET` | Optional server RTM publish credentials; polling recovers missed notifications |
+
+Request access to [Duffel Stays](https://duffel.com/docs/guides/getting-started-with-stays) and [Duffel Cars](https://duffel.com/docs/guides/getting-started-with-cars) in addition to Flights. Missing provider access fails honestly; there is no automatic fake inventory fallback.
+
+Start Redis with persistence and no eviction for operation records. For a local Docker installation:
+
+```bash
+docker run --name travel-demo-redis -p 127.0.0.1:6379:6379 -v travel-demo-redis:/data redis:7-alpine redis-server --appendonly yes --maxmemory-policy noeviction
 ```
 
-You don’t need separate API keys for the default speech and language models. Put the App Certificate in `.env.local` and never expose it in browser code.
-
-See [env.local.example](env.local.example) for the configuration template.
-
-**2. Start the app**
+In separate terminals run:
 
 ```bash
 pnpm run doctor
 pnpm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000), choose **Review travel plans**, and allow microphone access. Ask the assistant to summarize the conversation if needed, then click the hang-up button (**End session**).
-
-Each session ends automatically after 10 minutes; choose Start again to continue.
-
-<a id="deployment"></a>
-
-### Deploy to Vercel
-
-[![Import into Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FAgoraIO-Community%2Fagora-travel-booking-assistant-demo&env=NEXT_PUBLIC_AGORA_APP_ID%2CNEXT_AGORA_APP_CERTIFICATE&envDescription=Agora%20App%20ID%20and%20App%20Certificate%20from%20Agora%20Console.%20Enable%20Conversational%20AI%20for%20the%20project.&envLink=https%3A%2F%2Fdocs.agora.io%2Fen%2Fintroduction%2Fconsole-setup&project-name=agora-travel-booking-assistant-demo&repository-name=agora-travel-booking-assistant-demo)
-
-1. Click the button to clone this repository into your Git account and import it into Vercel.
-2. Select **Next.js** and Node.js 24.
-3. Add `NEXT_PUBLIC_AGORA_APP_ID` and `NEXT_AGORA_APP_CERTIFICATE` under **Environment Variables**, then deploy.
-
-The maintained Community demo uses GitHub Actions for production deployment after verification. README/documentation-only updates do not deploy; application, asset, dependency and build configuration changes on `main` do. See [maintainer deployment setup](https://github.com/AgoraIO-Community/agora-travel-booking-assistant-demo/blob/main/docs/npm-release.md#production-website-deployment-with-github-actions) for credentials, path filters and manual deployment. The production workflow runs only in the Community repository.
-
-## How It Works
-
-1. **Start a conversation:** Choose **Review travel plans** and allow microphone access.
-2. **Describe your trip:** Share your dates, party, and preferences for Bar Harbor or Acadia.
-3. **Compare options:** Discuss airports and the example hotels.
-4. **Review the plan:** Confirm or revise a simulated hotel stay after reviewing its dates and price.
-
-### Architecture
-
-```mermaid
-flowchart TB
-  Browser[Browser voice workspace] <-->|Audio over RTC| Agent[Agora voice AI Agent]
-  Agent -->|Transcript and events over RTM| Browser
-  Browser -->|Start and stop requests| Server[Next.js server]
-  Server -->|RTC and RTM tokens| Browser
-  Server -->|Start and stop| Agent
-  Reference[Bundled scenario reference] -->|Prompt context| Server
+```bash
+pnpm run worker
 ```
 
-Next.js issues browser tokens and supplies the scenario instructions when starting the Agora Agent. Conversation behavior is prompt-driven; no live business system is connected. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
+Expose the app through `ngrok http 3000`, put its HTTPS origin in `AGENT_TOOL_SERVER_URL`, and restart the app. The worker must remain running; new booking submissions fail if its readiness heartbeat is absent. Open the page, start the assistant and try “Find a test flight from JFK to LAX in two weeks.” Then try Stay and Car. Supplier privacy terms are accepted on screen, not by the agent.
 
-<a id="faq-and-limitations"></a>
+## Deployment
 
-## FAQ
+Deploy the Next app to Vercel or a persistent Node host, and run **one supervised worker** from [Dockerfile.worker](Dockerfile.worker) on a persistent container host. A Vercel daemon is also possible where enabled; this repository does not provision hosting. Do not run the worker as an untracked child process in a request. Both services use the same Redis and server configuration. App-only deployment is incomplete. Worker updates and restarts reconcile uncertain provider writes before retrying. See [architecture](ARCHITECTURE.md).
 
-### Do I need flight or hotel APIs to run this demo?
+## Verification and limits
 
-No. The demo includes airport reference material and example hotels for simulated bookings.
+See [implementation status and remaining live gates](docs/implementation-status.md).
 
-### What can I ask the assistant?
+`pnpm run verify` runs repository checks, mocked provider/state contracts and the production build. `pnpm run verify:travel` runs focused mocked tests without provider requests. `pnpm run verify:docker` checks the existing app container separately. Real Duffel sandbox access, actual speech/tool callbacks, RTM, worker restart and desktop/mobile interaction require separate acceptance evidence. Do not interpret mocked tests as a live booking test.
 
-Describe your destination, dates, party, and budget. Try “Help me plan a family trip to Bar Harbor and Acadia,” then ask it to compare airport options or the example hotels. You can revise the plan before confirming a simulated stay.
+## Customize and FAQ
 
-### Why does the booking example only cover Bar Harbor and Acadia?
+- Agent prompt: `lib/agent-config.ts`; models/voice: `lib/runtime-profile.ts`.
+- Provider contracts: [docs/travel-provider.md](docs/travel-provider.md); app state/worker: `lib/travel/`.
+- UI: `components/TravelWorkspace.tsx`; managed HTTP tools: `lib/agent-tools.ts`.
+- Pending is not success. Refresh status; do not submit another booking after a timeout.
+- Redis owns session/operation records; Duffel owns reservations. Terminal session records expire after 24 hours; unresolved records do not expire automatically.
+- Account/provider retention is external. This recipe has no production login, public abuse controls or real payment flow.
 
-Those are the destinations covered by the bundled hotel data. Other destinations receive general planning guidance. To demonstrate another destination, replace the hotel and airport reference material; real searches and reservations require a travel-provider integration.
+[Implementation recipe](RECIPE.md) · [Agent guide](AGENTS.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [License](LICENSE)
 
-### Why can’t I start a voice session?
-
-Check browser microphone permission, the selected input device, and your Agora App ID, App Certificate, and Conversational AI access. Use localhost or HTTPS. Run `pnpm run doctor` for local configuration checks, then use the page’s error message to guide a retry.
-
-### Can I save a copy of the conversation?
-
-Yes. Open Inspector and select **Export session evidence** to download the current or latest call as JSON. Export it before starting another call or refreshing the page.
-
-<a id="customize"></a>
-
-### How do I make this demo more realistic?
-
-Connect your own knowledge base and business services using [RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm), [tool calling](https://docs.agora.io/en/ai/build/tools/custom-tools), or [MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools). When adding tools, set `advancedFeatures.enable_tools` to `true` in [Agent setup](app/api/invite-agent/route.ts).
-
-### How do I adapt this demo to my own use case?
-
-Customize the agent’s prompt, business tools, and interface for your scenario.
-
-## License and Attribution
-
-Licensed under the [MIT License](LICENSE). Retain the [third-party notices](THIRD_PARTY_NOTICES.md).
-
-## More
-
-- **[Recipes](https://recipes.agora.io/):** Explore more Agora demos and integrations.
-- **[Docs](https://docs.agora.io/en/ai):** Learn how to build and extend voice agents.
-- **[Console](https://console.agora.io/):** Create projects and manage credentials and usage.
+The existing source-adopted UIkit components, Inspector, Build, feedback and ten-minute session controls remain. The published npm creator and hosted main demo may differ from this branch; see [maintainer release guidance](docs/npm-release.md).

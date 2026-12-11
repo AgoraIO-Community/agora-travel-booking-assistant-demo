@@ -106,13 +106,14 @@ export default function ConversationComponent({
   sessionTimeRemaining = 600,
   startupError,
   feedback,
+  workspace,
   onActivityChange,
   onInspectionChange,
 }: ConversationComponentProps) {
   const client = useRTCClient();
   const remoteUsers = useRemoteUsers();
   const [isEnabled, setIsEnabled] = useState(true);
-  const [conversationOpen, setConversationOpen] = useState(true);
+  const [conversationOpen, setConversationOpen] = useState(false);
   const [micPending, setMicPending] = useState(false);
   const [isAgentConnected, setIsAgentConnected] = useState(false);
   const [isConnectionDetailsOpen, setIsConnectionDetailsOpen] = useState(false);
@@ -724,21 +725,31 @@ export default function ConversationComponent({
       }
       transcriptPanel={
         <>
-          <QuickstartTranscriptPanel
-            messageList={messageList}
-            currentInProgressMessage={currentInProgressMessage}
-            agentUID={agentUID}
-            state={voiceState}
-            hidden={!conversationOpen}
-          />
-          {!conversationOpen ? (
-            <div className="demo-hidden-transcript">
-              <p>Transcript is hidden.</p>
-              <button type="button" onClick={() => setConversationOpen(true)}>
-                Show conversation
-              </button>
-            </div>
-          ) : null}
+          {workspace}
+          {(() => {
+            const current = currentInProgressMessage ?? messageList.at(-1);
+            const segments = current?.turn_id == null ? [current?.text || ''] : transcript
+              .filter(item => String(item.uid) === String(current.uid) && item.turn_id === current.turn_id)
+              .map(item => item.text || '');
+            const fullTurn = segments.reduce((text, segment) => {
+              if (!segment || text.endsWith(segment)) return text;
+              if (segment.startsWith(text)) return segment;
+              return `${text} ${segment}`.trim();
+            }, '');
+            return current ? <div className="travel-captions" aria-label="Current spoken turn">
+              <span className="travel-eyebrow">{String(current.uid) === agentUID ? 'Agent' : 'You'}</span>
+              <p>{fullTurn || '…'}</p>
+            </div> : null;
+          })()}
+          <div className="travel-history" hidden={!conversationOpen}>
+            <QuickstartTranscriptPanel
+              messageList={messageList}
+              currentInProgressMessage={currentInProgressMessage}
+              agentUID={agentUID}
+              state={voiceState}
+              hidden={!conversationOpen}
+            />
+          </div>
         </>
       }
       audio={
