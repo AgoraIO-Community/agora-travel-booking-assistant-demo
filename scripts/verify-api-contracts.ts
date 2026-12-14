@@ -20,6 +20,8 @@ function getJson(response: Response) {
 
 process.env.NEXT_PUBLIC_AGORA_APP_ID = '0123456789abcdef0123456789abcdef';
 process.env.NEXT_AGORA_APP_CERTIFICATE = 'fedcba9876543210fedcba9876543210';
+delete process.env.REDIS_URL;
+delete process.env.AGENT_TOOL_SERVER_URL;
 
 async function verifyDefaultChannels(getToken: (request: NextRequest) => Promise<Response>) {
   const cwd = process.cwd();
@@ -258,14 +260,22 @@ async function verifyInviteAgentSuccess() {
       'POST /api/invite-agent should pass the requested channel to createSession',
     );
     assert(
-      sessionConfig.agentUid === '123456',
-      'POST /api/invite-agent should use the shared default agent UID',
+      typeof body.agent_uid === 'string' && body.agent_uid === sessionConfig.agentUid &&
+        Number(body.agent_uid) >= 10_000_000 && Number(body.agent_uid) < 2_147_483_648,
+      'Return the session agent UID outside the browser UID range',
     );
     assert(
       JSON.stringify(sessionConfig.remoteUids) ===
         JSON.stringify(['user-4321']),
       'POST /api/invite-agent should scope the session to the requesting user',
     );
+    const second = await inviteAgent(new NextRequest('http://localhost:3000/api/invite-agent', {
+      method: 'POST',
+      body: JSON.stringify({ requester_id: 'user-4321', channel_name: 'another-channel' }),
+    }));
+    const next = await getJson(second);
+    assert(second.ok && typeof next.agent_uid === 'string' && next.agent_uid !== body.agent_uid,
+      'Concurrent calls must use separate RTM identities even in different channels');
   } finally {
     Agent.prototype.createSession = originalCreateSession;
   }

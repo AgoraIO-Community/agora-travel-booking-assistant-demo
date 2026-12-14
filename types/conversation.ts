@@ -8,12 +8,14 @@ export interface AgoraTokenData {
   uid: string;
   channel: string;
   agentId?: string;
+  agentUid?: string;
   startedAt?: number;
 }
 
 export interface ClientStartRequest {
   requester_id: string;
   channel_name: string;
+  travelSession?: string;
 }
 
 export interface StopConversationRequest {
@@ -22,8 +24,13 @@ export interface StopConversationRequest {
 
 export interface AgentResponse {
   agent_id: string;
+  agent_uid: string;
   create_ts: number;
   state: string;
+  travelSession?: string;
+  travelEnabled?: boolean;
+  rtmUpdates?: boolean;
+  travelUnavailableReason?: string;
 }
 
 export interface AgoraRenewalTokens {
@@ -41,6 +48,7 @@ export interface ConversationComponentProps {
   onBuild: import('react').MouseEventHandler<HTMLButtonElement>;
   startupError?: string;
   feedback?: ReactNode;
+  workspace?: ReactNode;
   onActivityChange?: (snapshot: AgentSignalSnapshot) => void;
   onInspectionChange?: (snapshot: InspectionSnapshot) => void;
 }
