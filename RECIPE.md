@@ -6,19 +6,19 @@ Build an Agora voice-and-click assistant for Flights + Stay + Car through Duffel
 
 ## 2. Dependencies
 
-Node.js 24, pnpm 9.15.9, Agora Conversational AI, Duffel test token with Flights/Stays/Cars access, persistent Redis and a separately supervised worker. See [README](README.md) for exact configuration and commands.
+Node.js 24, pnpm 9.15.9, Agora Conversational AI, Duffel test token with Flights/Stays/Cars access, persistent Redis and scheduled recovery. See [README](README.md) for exact configuration and commands.
 
 ## 3. Configure
 
-Preserve `.env.local`; use `env.local.example`. Set Agora credentials, `DUFFEL_ACCESS_TOKEN`, `REDIS_URL`, `TRAVEL_SESSION_SECRET`, and public HTTPS `AGENT_TOOL_SERVER_URL`. RTM publish uses optional Agora Customer ID/Secret. Keep all provider/worker secrets server-side. Do not use live Duffel credentials.
+Preserve `.env.local`; use `env.local.example`. Set Agora credentials, `DUFFEL_ACCESS_TOKEN`, `REDIS_URL`, `TRAVEL_SESSION_SECRET`, `CRON_SECRET`, and public HTTPS `AGENT_TOOL_SERVER_URL`. RTM publish uses optional Agora Customer ID/Secret. Keep all provider/worker secrets server-side. Do not use live Duffel credentials.
 
 ## 4. Run
 
-Install with `pnpm install --frozen-lockfile`. Start Redis, run `pnpm run doctor`, `pnpm run dev` and `pnpm run worker` in separate terminals. Configure ngrok HTTPS origin for callbacks. Start only this demo while testing. A Next-only deployment cannot execute queued bookings.
+Install with `pnpm install --frozen-lockfile`. Start Redis, run `pnpm run setup:secrets`, `pnpm run doctor` and `pnpm run dev`. Configure a public HTTPS origin for callbacks. Next.js dispatches committed operations with `after()`. Vercel Cron checks the Redis pending index every minute in production.
 
 ## 5. Follow the tool flow
 
-`search_travel` returns exact options; `select_travel_option` selects one; `prepare_travel_booking` refreshes terms. `confirm_travel_booking` consumes the reviewed confirmation and atomically queues work. `get_travel_status` returns the authoritative result. Cancellation has a separate prepare/confirm flow. All provider data remains server-owned; inspect [architecture](ARCHITECTURE.md).
+`search_travel` returns exact options. `select_travel_option` selects one and refreshes the quote for car rentals. Use `prepare_travel_booking` to obtain or refresh a review. When the quote includes supplier privacy policies, the traveler checks the box and clicks **Confirm test booking** on screen. For other quotes, `confirm_travel_booking` can queue work after explicit voice confirmation. `get_travel_status` returns the authoritative result. Cancellation has a separate prepare/confirm flow. All provider data remains server-owned; inspect [architecture](ARCHITECTURE.md).
 
 ## 6. Connect the UI
 

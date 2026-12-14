@@ -25,11 +25,13 @@ async function main() {
     TRAVEL_SESSION_SECRET: 'test-only-secret-of-at-least-thirty-two-characters', TRAVEL_DIAGNOSTICS: 'false' };
   delete process.env.AGORA_CUSTOMER_ID;
   delete process.env.AGORA_CUSTOMER_SECRET;
-  const originalStore = { create: travelStore.create, read: travelStore.read, update: travelStore.update };
+  delete process.env.REDIS_URL;
+  const originalStore = { create: travelStore.create, read: travelStore.read, update: travelStore.update, active: travelStore.active };
   const store = new TestStore();
   Object.assign(travelStore, { create: store.create.bind(store), read: store.read.bind(store), update: store.update.bind(store) });
   const originalFetch = globalThis.fetch;
   const originalSearch = DuffelProvider.prototype.search;
+  const originalBook = DuffelProvider.prototype.book;
   const startDate = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
   const endDate = new Date(Date.now() + 18 * 86400000).toISOString().slice(0, 10);
   try {
@@ -54,7 +56,10 @@ async function main() {
         assert.equal(verifyTravelToken(t.server.headers.Authorization.slice(7))?.role, 'tool');
       }
       assert.equal(tools[0].server.body.criteria, '{{args.criteria}}');
-      assert.equal(tools[0].function.parameters.properties.criteria.type, 'object');
+      const criteria = tools[0].function.parameters.properties.criteria;
+      assert.equal(criteria.type, 'object');
+      for (const key of ['startDate', 'endDate']) assert.match(criteria.properties[key].description, /YYYY-MM-DD/);
+      for (const key of ['pickupTime', 'dropoffTime']) assert.match(criteria.properties[key].description, /HH:mm/);
       joins++;
       return Response.json({ agent_id: 'configured-test-agent', state: 'RUNNING' });
     };
@@ -70,9 +75,13 @@ async function main() {
 
     // Exercise real HTTP handler error normalization with provider failure injected at our adapter boundary.
     const { handle } = await import('../lib/travel/http');
-    const search = (category = 'stay', token = started.travelSession, role: 'browser' | 'tool' = 'browser') => handle(new NextRequest('http://localhost/api/travel', {
-      method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: JSON.stringify({ action: 'search', category, criteria: { startDate, endDate, origin: 'JFK', destination: 'LAX' } }),
-    }), role);
+    const search = (category = 'stay', role: 'browser' | 'tool' = 'browser', criteria: Record<string, unknown> = { startDate, endDate, origin: 'JFK', destination: 'LAX' }) => {
+      const token = role === 'tool' ? createTravelToken(browserAuth.id, 'tool') : started.travelSession;
+      const path = role === 'tool' ? '/api/travel-tools' : '/api/travel';
+      return handle(new NextRequest('http://localhost' + path, {
+        method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: JSON.stringify({ action: 'search', category, criteria }),
+      }), role);
+    };
     let requests = 0;
     DuffelProvider.prototype.search = async () => { requests++; throw new ProviderError('provider_access_required', 'Provider denied access.'); };
     const denied = await search();
@@ -96,8 +105,24 @@ async function main() {
     const voiceState = (await status.json()).state;
     assert.deepEqual(voiceState, flightResult.state, 'Status tool must see exactly the browser search result');
     assert.doesNotMatch(JSON.stringify(voiceState), /redact-me/);
+    // Replay the two observed voice payloads and check what reaches Duffel.
+    const carRequests: unknown[] = [];
+    DuffelProvider.prototype.search = async input => { carRequests.push(input); return []; };
+    const car = { startDate, endDate, pickupTime: '10:00', dropoffTime: '10:00' };
+    const timestamps = { pickupTime: startDate + 'T10:00:00', dropoffTime: endDate + 'T10:00:00' };
+    assert.equal((await search('car', 'tool', timestamps)).status, 200);
+    assert.equal((await search('car', 'tool', {
+      startDate, endDate, pickupTime: timestamps.pickupTime + '-05:00', dropoffTime: timestamps.dropoffTime + '-05:00',
+    })).status, 200);
+    assert.equal((await search('car', 'browser', car)).status, 200);
+    const expected = { ...car, category: 'car', adults: 1 };
+    assert.deepEqual(carRequests, [expected, expected, expected]);
+    assert.equal((await search('car', 'tool', { ...timestamps, startDate: endDate })).status, 400);
+    assert.equal((await search('car', 'tool', { ...timestamps, pickupTime: startDate + 'T25:00:00' })).status, 400);
+    assert.equal(carRequests.length, 3);
+
     DuffelProvider.prototype.search = async () => { throw new ProviderError('provider_unavailable', 'Search timed out.'); };
-    const timedOut = await search('car', createTravelToken(browserAuth.id, 'tool'), 'tool');
+    const timedOut = await search('car', 'tool');
     assert.equal(timedOut.status, 502);
     const timeoutBody = await timedOut.json();
     assert.match(timeoutBody.message, /No booking was submitted/);
@@ -105,6 +130,31 @@ async function main() {
     assert.equal(timeoutBody.state.unavailableCategories.car, undefined, 'Transient error must not disable a category');
     assert.match(travelFailure(new ProviderError('provider_outcome_unknown', 'Lost response', true), 'book').message, /uncertain/);
     assert.doesNotMatch(travelFailure(new Error('secret-provider-payload'), 'search').message, /secret|processing/);
+
+    // Recover an operation committed just before the Next process exited.
+    const { GET: recover } = await import('../app/api/travel/recover/route');
+    const cron = (secret: string) => recover(new Request('http://localhost/api/travel/recover', {
+      headers: { Authorization: 'Bearer ' + secret },
+    }));
+    delete process.env.CRON_SECRET;
+    assert.equal((await cron('undefined')).status, 401);
+    process.env.CRON_SECRET = 'test-cron-secret';
+    assert.equal((await cron('wrong-cron-token')).status, 401);
+    const interrupted = initialState('recovery-test');
+    const quote = { id: 'off_recovery', quoteId: 'off_recovery', category: 'flight' as const,
+      title: 'Test flight', subtitle: 'JFK to LAX', total: { amount: '100', currency: 'USD' }, details: [], providerData: {} };
+    interrupted.operations.push({ id: 'pending-test', category: 'flight', kind: 'book', status: 'queued', quote });
+    await store.create(interrupted);
+    travelStore.active = async () => [interrupted.id];
+    let bookings = 0;
+    DuffelProvider.prototype.book = async () => {
+      bookings++;
+      return { ...quote, reference: 'TEST', status: 'confirmed' };
+    };
+    assert.deepEqual(await (await cron('test-cron-secret')).json(), { processed: 1, failed: 0 });
+    assert.deepEqual(await (await cron('test-cron-secret')).json(), { processed: 0, failed: 0 });
+    assert.equal(bookings, 1);
+    assert.equal((await store.read(interrupted.id)).operations[0].status, 'completed');
 
     // A newer successful search must not be erased by an older failed request.
     let rejectOld!: (reason: Error) => void;
@@ -138,6 +188,7 @@ async function main() {
     console.log('Configured wire serialization, HTTP failures/access gating, stale search, refresh queue and safe diagnostics passed.');
   } finally {
     globalThis.fetch = originalFetch; DuffelProvider.prototype.search = originalSearch;
+    DuffelProvider.prototype.book = originalBook;
     Object.assign(travelStore, originalStore); process.env = previousEnv;
   }
 }

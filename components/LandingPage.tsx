@@ -194,7 +194,7 @@ export default function LandingPage() {
       } catch { /* Browser storage restrictions must not fake a failed provider operation. */ }
       setTravelUnavailableReason(agentData?.travelUnavailableReason || (agentData && !agentData.travelEnabled ? 'Travel booking is not configured. The assistant cannot submit bookings in this setup.' : undefined));
       setRtmClient(rtm);
-      setAgoraData({ ...responseData, agentId: agentData?.agent_id, startedAt: Date.now() });
+      setAgoraData({ ...responseData, agentId: agentData?.agent_id, agentUid: agentData?.agent_uid, startedAt: Date.now() });
       setShowConversation(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : `Could not connect to ${getScenarioPresentation().name}. Please try again.`);
@@ -307,7 +307,7 @@ export default function LandingPage() {
   }, [showConversation, agoraData, handleEndConversation]);
 
   const travelWorkspace = <TravelWorkspace session={travelSession} active={showConversation} liveUpdates={travelLiveUpdates}
-    rtmClient={rtmClient} channel={agoraData?.channel} onReset={async () => {
+    rtmClient={rtmClient} channel={agoraData?.channel} agentUid={agoraData?.agentUid} onReset={async () => {
       const stopped = await handleEndConversation();
       if (stopped) {
         setTravelSession(undefined);

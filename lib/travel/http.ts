@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { travelTrace } from './diagnostics';
 import { travelFailure } from './errors';
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { verifyTravelToken } from '@/lib/travel/session';
-import { travelStore, redisConnection } from '@/lib/travel/store';
+import { travelStore } from '@/lib/travel/store';
+import { dispatchSession } from '@/lib/travel/worker';
 import { snapshot, TravelError } from '@/lib/travel/state';
 import { DuffelProvider } from '@/lib/travel/provider';
 import { TravelService } from '@/lib/travel/service';
@@ -33,9 +34,19 @@ export async function handle(request: NextRequest, role: 'browser' | 'tool') {
     action = ['search', 'select', 'prepare', 'book', 'status', 'cancel_prepare', 'cancel', 'reset'].includes(String(body.action)) ? String(body.action) : 'unknown';
     travelTrace('command_received', { requestId, source: role, action, revision: state.revision });
     if (role === 'tool' && body.action === 'reset') throw new TravelError('browser_only', 'Reset is available on screen only.');
-    if (role === 'tool') body.acceptedPolicies = false;
-    if (['book', 'cancel'].includes(String(body.action)) && !await redisConnection().exists('{travel-sandbox}:worker-ready')) throw new TravelError('worker_unavailable', 'The booking worker is offline. Your booking has not been queued.', 503);
-    const result = await new TravelService(travelStore, new DuffelProvider()).execute(auth.id, body);
+    const provider = new DuffelProvider();
+    const result = await new TravelService(travelStore, provider).execute(auth.id, body, role);
+    if ((action === 'book' || action === 'cancel') &&
+        result.state.operations.some(op => op.id === body.confirmationId && op.status === 'queued')) {
+      after(async () => {
+        try {
+          const processed = await dispatchSession(auth.id, provider);
+          travelTrace('after_dispatch', { requestId, action, ok: processed });
+        } catch {
+          console.error('Travel dispatch interrupted. Pending work is retained in Redis.', requestId);
+        }
+      });
+    }
     const delivered = await notifyTravelChange(auth.id);
     travelTrace('command_result', { requestId, source: role, action, revision: result.state.revision, ok: true });
     travelTrace('rtm_notification', { requestId, ok: delivered, revision: result.state.revision });

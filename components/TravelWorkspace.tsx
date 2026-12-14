@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import type { RTMClient } from 'agora-rtm';
 import { Plane, BedDouble, CarFront, ArrowLeft, ArrowRight, RefreshCw, Check, Clock3 } from 'lucide-react';
 import { Button } from './ui/button';
-import { DEFAULT_AGENT_UID } from '@/lib/agora';
 import type { TravelCategory, Money } from '@/lib/travel/types';
 import '../styles/travel.css';
 
@@ -29,8 +28,9 @@ function futureDate(days: number) {
   return date.toISOString().slice(0, 10);
 }
 
-export function TravelWorkspace({ session, active, liveUpdates, rtmClient, channel, onReset }: {
+export function TravelWorkspace({ session, active, liveUpdates, rtmClient, channel, agentUid, onReset }: {
   session?: string; active: boolean; liveUpdates?: boolean; rtmClient?: RTMClient | null; channel?: string;
+  agentUid?: string;
   onReset: () => Promise<boolean>;
 }) {
   const [snapshot, setSnapshot] = useState<TravelSnapshot>();
@@ -76,15 +76,15 @@ export function TravelWorkspace({ session, active, liveUpdates, rtmClient, chann
 
   const sendContext = useCallback(async (text: string, expectedSession: string) => {
     const { AgoraVoiceAI, ChatMessageType, ChatMessagePriority } = await import('agora-agent-client-toolkit');
-    if (currentSession.current !== expectedSession || !active) throw new Error('Session ended.');
+    if (currentSession.current !== expectedSession || !active || !agentUid) throw new Error('Session ended.');
     const revision = stateRef.current?.revision;
     console.debug('[travel] context_send', { revision });
-    await AgoraVoiceAI.getInstance().sendText(String(DEFAULT_AGENT_UID), {
+    await AgoraVoiceAI.getInstance().sendText(agentUid, {
       messageType: ChatMessageType.TEXT, priority: ChatMessagePriority.APPEND,
       responseInterruptable: true, text,
     });
     console.debug('[travel] context_transport_accepted', { revision });
-  }, [active]);
+  }, [active, agentUid]);
 
   const loadSnapshot = useCallback(async () => {
     if (!session) return;
@@ -151,7 +151,7 @@ export function TravelWorkspace({ session, active, liveUpdates, rtmClient, chann
     for (const op of snapshot.operations) {
       if (!['completed', 'failed'].includes(op.status) || notifiedOperations.current.has(op.id)) continue;
       notifiedOperations.current.add(op.id);
-      const message = `Travel operation ${op.id} has updated. Read the current trip status tool before explaining its result. Do not assume a booking succeeded from this message.`;
+      const message = `Travel operation ${op.id} has updated. Call get_travel_status once, then tell me the result for this operation now. Only report success if verified by the tool.`;
       void sendContext(message, session).catch(() => {
         if (currentSession.current === session) { setRetryMessage(message); setError('Your trip updated, but the agent did not receive the update. Retry the update or ask for your trip status.'); }
       });

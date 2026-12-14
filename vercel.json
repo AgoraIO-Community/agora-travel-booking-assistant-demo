@@ -4,6 +4,9 @@
   "devCommand": "pnpm dev",
   "installCommand": "pnpm install --frozen-lockfile",
   "framework": "nextjs",
+  "crons": [
+    { "path": "/api/travel/recover", "schedule": "* * * * *" }
+  ],
   "outputDirectory": ".next",
   "env": {
     "NEXT_PUBLIC_VERCEL_URL": "${VERCEL_URL}"

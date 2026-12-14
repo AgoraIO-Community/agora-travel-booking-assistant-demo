@@ -9,6 +9,7 @@
   "scripts": {
     "preinstall": "node scripts/record-install-time.mjs",
     "doctor": "node scripts/doctor.mjs",
+    "setup:secrets": "node scripts/setup-travel-secrets.mjs",
     "dev": "next dev --webpack",
     "build": "next build",
     "start": "next start",

@@ -6,7 +6,7 @@
 
 ## 功能与限制
 
-每项预订分别搜索、选择、刷新报价并明确确认。后台 worker 处理预订，Redis 保存会话和操作状态，RTM 通知界面更新。结果不确定时继续显示核对状态，不自动重复下单。使用虚构成人资料；酒店和租车使用明确标注的 Duffel 专用测试地点，不能视为航班目的地的真实库存。
+每项预订分别搜索、选择、刷新报价并明确确认。Next.js 在返回响应后处理预订，Redis 保存会话和操作状态，RTM 通知界面更新。结果不确定时继续显示核对状态，不自动重复下单。使用虚构成人资料；酒店和租车使用明确标注的 Duffel 专用测试地点，不能视为航班目的地的真实库存。
 
 支持供应商允许的取消流程。重置仅在未完成操作解决后关闭当前测试会话，不会取消供应商预订。不支持真实支付、个人证件、跨设备账户、火车、景点门票或航班改签。
 
@@ -18,26 +18,23 @@
 pnpm install --frozen-lockfile
 # 仅在文件不存在时复制；不要覆盖现有密钥。
 cp env.local.example .env.local
+pnpm run setup:secrets
 ```
 
 私下配置 `NEXT_PUBLIC_AGORA_APP_ID`、`NEXT_AGORA_APP_CERTIFICATE`、`DUFFEL_ACCESS_TOKEN`、`REDIS_URL`、至少 32 字符的 `TRAVEL_SESSION_SECRET` 和 HTTPS `AGENT_TOOL_SERVER_URL`。可选的 `AGORA_CUSTOMER_ID` / `AGORA_CUSTOMER_SECRET` 用于服务端 RTM；重新连接、页面聚焦或手动刷新可恢复遗漏更新。令牌必须以 `duffel_test_` 开头。
 
-启动 Redis 后，在两个终端分别运行：
+启动 Redis 后运行以下命令。
 
 ```bash
 pnpm run doctor
 pnpm run dev
 ```
 
-```bash
-pnpm run worker
-```
-
-用 `ngrok http 3000` 提供 HTTPS 工具回调源，并重启应用。完整 Redis 命令和配置表见 [英文说明](README.md)。点击开始后允许麦克风访问；供应商隐私条款须在界面上单独接受。
+用 `ngrok http 3000` 提供 HTTPS 工具回调源，并重启应用。完整 Redis 命令和配置表见 [英文说明](README.md)。点击开始后允许麦克风访问；如果报价包含供应商隐私条款，请阅读条款，同意后勾选复选框并点击 **Confirm test booking**。其他报价也可以通过语音确认。
 
 ## 部署、验证与扩展
 
-Next 应用可部署到 Vercel；使用 [Dockerfile.worker](Dockerfile.worker) 在持久容器主机运行独立 worker，两者连接同一 Redis。仅部署网页无法处理预订。保持 Redis 持久化且不驱逐未完成记录。
+官方发布流程自动设置 `AGENT_TOOL_SERVER_URL`。`pnpm run setup:secrets` 在 `.env.local` 中补齐缺失的密钥。请在 Vercel Production 配置独立、稳定的 `TRAVEL_SESSION_SECRET` 和 `CRON_SECRET`，使用持久化且禁止驱逐的 Redis。Next.js `after()` 处理预订和取消，Vercel Cron 每分钟携带 `Authorization: Bearer <CRON_SECRET>` 调用 `GET /api/travel/recover`，需使用支持该频率的套餐。其他平台可定时调用同一接口或通过 [Dockerfile.worker](Dockerfile.worker) 运行 `pnpm run worker`。
 
 `pnpm run verify` 执行检查、模拟测试和生产构建；`pnpm run verify:travel` 不访问真实供应商。`pnpm run verify:docker` 单独检查应用容器。所有三类预订的真实 sandbox、语音工具、RTM、重启恢复和移动端证据需单独记录。遇到未知结果时查询状态，不重复提交。
 
@@ -45,7 +42,7 @@ Next 应用可部署到 Vercel；使用 [Dockerfile.worker](Dockerfile.worker) �
 
 [开发步骤](RECIPE.md) · [架构](ARCHITECTURE.md) · [第三方声明](THIRD_PARTY_NOTICES.md) · [许可证](LICENSE)
 
-保留 UIkit、Inspector、Build、反馈和十分钟会话控制。已发布 npm 包和线上主分支可能与此分支不同；维护流程见 [发布说明](docs/npm-release.md)。
+保留 UIkit、Inspector、Build、反馈和十分钟会话控制。已发布 npm 包和线上主分支可能与此分支不同；维护流程见 [发布说明](https://github.com/AgoraIO-Community/agora-travel-booking-assistant-demo/blob/main/docs/npm-release.md)。
 
 ## 故障诊断更新
 

@@ -49,7 +49,7 @@
 .travel-captions p { overflow-wrap:anywhere; white-space:pre-wrap; }
 .travel-history { margin-top:12px; }
 .travel-history .demo-conversation { max-height:280px; }
-.travel-shell .demo-transcript-host { min-height:0; }
+.travel-shell .demo-transcript-host { display:block; overflow-y:auto; }
 .travel-shell .demo-session .demo-session-heading h2 { font-size:0; }
 .travel-shell .demo-session .demo-session-heading h2::after { content:'Your travel assistant'; font-size:14px; }
 @media(max-width:900px) {

@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import type { StateStore } from './store';
+import { travelStore, type StateStore } from './store';
+import { notifyTravelChange } from './events';
 import type { TravelProvider, TravelBooking } from './types';
 import type { Operation } from './state';
+
+export async function dispatchSession(id: string, provider: TravelProvider) {
+  const processed = await processSession(travelStore, provider, id);
+  if (processed) await notifyTravelChange(id);
+  return processed;
+}
 
 /** One durable Redis queue item. A crashed dispatch is reconciled, never blindly resubmitted. */
 export async function processSession(store: StateStore, provider: TravelProvider, id: string) {

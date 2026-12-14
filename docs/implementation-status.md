@@ -1,6 +1,6 @@
 # Travel implementation status
 
-This feature branch implements Duffel test-mode Flights, Stay and Car, Redis-backed operation state and durable dispatch, a separately supervised booking worker, managed Agora HTTP tools, and a shared voice/click trip workspace. It is ready for integration review, not a claim of live acceptance or deployment readiness.
+This feature branch implements Duffel test-mode Flights, Stay and Car, Redis-backed operation state and durable dispatch, post-response dispatch and scheduled recovery, managed Agora HTTP tools, and a shared voice/click trip workspace. It is ready for integration review, not a claim of live acceptance or deployment readiness.
 
 ## Verified
 
@@ -12,10 +12,10 @@ This feature branch implements Duffel test-mode Flights, Stay and Car, Redis-bac
 ## Required before live acceptance
 
 1. Configure a Duffel test token with Flights, Stays and Cars access.
-2. Run persistent Redis and the worker; verify real atomic concurrent claims, restart recovery and retention. Redis was not running in the implementation environment.
+2. Verify Redis persistence and no-eviction settings, concurrent claims, and recovery of interrupted operations.
 3. Exercise all three sandbox booking flows, supported cancellation, changed/unavailable quotes and mixed-success itinerary outcomes.
 4. Validate actual speech → tool → provider → model/UI, browser clicks → agent context, RTM recovery and provider-result screens on desktop/mobile.
-5. Verify worker hosting and shared environment. A Next/Vercel app without the supervised worker cannot process queued bookings.
+5. Verify the production cron schedule, authentication, and delivery of a completed receipt through RTM.
 
 Cars uncertain outcomes currently use provider retrieval/list reconciliation, not signed Duffel webhook ingestion. Bounded metadata scanning can remain inconclusive; it never authorizes repeating a possibly successful booking. Public production authentication/abuse controls remain outside this test recipe.
 

@@ -2,13 +2,13 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
-A voice-and-click trip workspace for **Flights + Stay + Car** using Duffel test APIs. No real ticket, hotel room, rental or charge is created. This branch adds provider adapters and a Redis-backed worker; actual account access and voice acceptance must be verified before deployment.
+A voice-and-click trip workspace for **Flights + Stay + Car** using Duffel test APIs. No real ticket, hotel room, rental or charge is created. This branch adds provider adapters and Redis-backed booking recovery; actual account access and voice acceptance must be verified before deployment.
 
 ## What you can do
 
 Search and compare sandbox options, refresh a quote, explicitly confirm an individual test booking, inspect its receipt and request supported cancellation. Flights use fictional adults; hotels/cars use Duffel's special test location, visibly labeled. Prices/schedules are test data. No real identities, payments, trains, activities, cross-device accounts or flight changes.
 
-The tool returns pending promptly. A separate worker calls Duffel, stores its result and notifies the UI through RTM. An uncertain response stays “Checking result” rather than falsely becoming a failed or confirmed booking. Voice and clicks use the same state. Reset closes this test session after operations resolve; it does not cancel provider bookings.
+The tool returns pending promptly. Next.js calls Duffel after sending the response, stores the result in Redis and notifies the UI through RTM. An uncertain response stays “Checking result” rather than falsely becoming a failed or confirmed booking. Voice and clicks use the same state. Reset closes this test session after operations resolve; it does not cancel provider bookings.
 
 ## Run locally
 
@@ -18,6 +18,7 @@ Use Node.js 24 and pnpm 9.15.9. Preserve existing `.env.local` credentials.
 pnpm install --frozen-lockfile
 # Only when .env.local does not already exist:
 cp env.local.example .env.local
+pnpm run setup:secrets
 ```
 
 Configure the actual values privately using [env.local.example](env.local.example):
@@ -27,9 +28,10 @@ Configure the actual values privately using [env.local.example](env.local.exampl
 | `NEXT_PUBLIC_AGORA_APP_ID` | Public Agora project ID |
 | `NEXT_AGORA_APP_CERTIFICATE` | Server-side Agora certificate |
 | `DUFFEL_ACCESS_TOKEN` | Server-only `duffel_test_` token; live credentials are rejected |
-| `REDIS_URL` | Shared Redis connection for app and worker; no memory fallback |
+| `REDIS_URL` | Persistent Redis with no eviction, shared by the app and recovery job |
 | `TRAVEL_DIAGNOSTICS` | Optional `true` enables redacted startup/callback/result trace events; no payloads or secrets |
-| `TRAVEL_SESSION_SECRET` | Random secret of at least 32 characters, shared by app/worker |
+| `TRAVEL_SESSION_SECRET` | Stable signing secret of at least 32 characters |
+| `CRON_SECRET` | Independent random bearer secret for scheduled recovery |
 | `AGENT_TOOL_SERVER_URL` | Public HTTPS app origin; use ngrok for local tool callbacks |
 | `AGORA_CUSTOMER_ID`, `AGORA_CUSTOMER_SECRET` | Server RTM publish credentials for automatic updates; without them use Refresh |
 
@@ -41,28 +43,26 @@ Start Redis with persistence and no eviction for operation records. For a local 
 docker run --name travel-demo-redis -p 127.0.0.1:6379:6379 -v travel-demo-redis:/data redis:7-alpine redis-server --appendonly yes --maxmemory-policy noeviction
 ```
 
-In separate terminals run:
+Start the app.
 
 ```bash
 pnpm run doctor
 pnpm run dev
 ```
 
-```bash
-pnpm run worker
-```
-
-Expose the app through `ngrok http 3000`, put its HTTPS origin in `AGENT_TOOL_SERVER_URL`, and restart the app. The worker must remain running; new booking submissions fail if its readiness heartbeat is absent. Open the page, start the assistant and try “Find a test flight from JFK to LAX in two weeks.” Then try Stay and Car. Supplier privacy terms are accepted on screen, not by the agent.
+Expose the app through `ngrok http 3000`, put its HTTPS origin in `AGENT_TOOL_SERVER_URL`, and restart the app. Open the page, start the assistant and try “Find a test flight from JFK to LAX in two weeks.” Then try Stay and Car. If a quote includes supplier privacy policies, review them, check the box if you agree and click **Confirm test booking** on screen. Other quotes can also be confirmed by voice.
 
 ## Deployment
 
-Deploy the Next app to Vercel or a persistent Node host, and run **one supervised worker** from [Dockerfile.worker](Dockerfile.worker) on a persistent container host. A Vercel daemon is also possible where enabled; this repository does not provision hosting. Do not run the worker as an untracked child process in a request. Both services use the same Redis and server configuration. App-only deployment is incomplete. Worker updates and restarts reconcile uncertain provider writes before retrying. See [architecture](ARCHITECTURE.md).
+Deploy the Next.js app with the variables above. The official GitHub Actions workflow supplies `AGENT_TOOL_SERVER_URL` from the production origin. For other deployments, set it to your public HTTPS origin. Run `pnpm run setup:secrets` to fill missing secrets in `.env.local`. Configure independent, stable values for `TRAVEL_SESSION_SECRET` and `CRON_SECRET` in Vercel Production.
+
+Next.js `after()` starts each queued booking or cancellation. Vercel Cron calls `GET /api/travel/recover` every minute in production with `Authorization: Bearer <CRON_SECRET>`. Use a plan that supports one-minute schedules. On other hosts, schedule the same authenticated request or run `pnpm run worker` with shared Redis and Duffel settings using [Dockerfile.worker](Dockerfile.worker).
 
 ## Verification and limits
 
 See [implementation status and remaining live gates](docs/implementation-status.md).
 
-`pnpm run verify` runs repository checks, mocked provider/state contracts and the production build. `pnpm run verify:travel` runs focused mocked tests without provider requests. `pnpm run verify:docker` checks the existing app container separately. Real Duffel sandbox access, actual speech/tool callbacks, RTM, worker restart and desktop/mobile interaction require separate acceptance evidence. Do not interpret mocked tests as a live booking test.
+`pnpm run verify` runs repository checks, mocked provider/state contracts and the production build. `pnpm run verify:travel` runs focused mocked tests without provider requests. `pnpm run verify:docker` checks the existing app container separately. Real Duffel sandbox access, actual speech/tool callbacks, RTM, recovery and desktop/mobile interaction require separate acceptance evidence. Do not interpret mocked tests as a live booking test.
 
 ## Customize and FAQ
 
@@ -75,7 +75,7 @@ See [implementation status and remaining live gates](docs/implementation-status.
 
 [Implementation recipe](RECIPE.md) · [Agent guide](AGENTS.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [License](LICENSE)
 
-The existing source-adopted UIkit components, Inspector, Build, feedback and ten-minute session controls remain. The published npm creator and hosted main demo may differ from this branch; see [maintainer release guidance](docs/npm-release.md).
+The existing source-adopted UIkit components, Inspector, Build, feedback and ten-minute session controls remain. The published npm creator and hosted main demo may differ from this branch; see [maintainer release guidance](https://github.com/AgoraIO-Community/agora-travel-booking-assistant-demo/blob/main/docs/npm-release.md).
 
 ## Troubleshooting voice and provider access
 

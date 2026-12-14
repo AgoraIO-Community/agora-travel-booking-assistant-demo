@@ -39,6 +39,10 @@ async function main() {
   const token = createTravelToken('session', 'tool');
   const tools = getScenarioTools('https://tools.example.test', token);
   assert.equal(tools.length, 7);
+  const bookTool = tools.find(tool => tool.function.name === 'confirm_travel_booking');
+  assert.ok(bookTool);
+  assert.deepEqual(bookTool.server?.body, { action: 'book', confirmationId: '{{args.confirmationId}}' });
+  assert.doesNotMatch(JSON.stringify(bookTool.function.parameters), /acceptedPolicies/);
   assert.ok(tools.every(tool => tool.server?.headers?.Authorization === 'Bearer ' + token));
   assert.deepEqual(verifyTravelToken(token), { id: 'session', role: 'tool' });
   assert.equal(verifyTravelToken(token.replace('.tool.', '.browser.')), null);
@@ -78,9 +82,31 @@ async function main() {
   const third = await setup();
   await third.store.update(third.id, s => { s.review!.expiresAt = new Date(0).toISOString(); });
   await assert.rejects(third.service.execute(third.id, { action: 'book', confirmationId: third.confirmationId }));
-  await third.service.execute(third.id, { action: 'prepare' });
-  await third.store.update(third.id, s => { s.review!.quote.privacyPolicies = ['Supplier policy']; });
-  await assert.rejects(third.service.execute(third.id, { action: 'book', confirmationId: (await third.store.read(third.id)).review!.confirmationId }));
+  const car = new TravelService(third.store, {
+    ...provider,
+    quote: async () => ({ ...quote, category: 'car', privacyPolicies: ['Supplier policy'] }),
+  });
+  const carOption = { ...option, id: 'car_test', category: 'car' as const };
+  await third.store.update(third.id, state => {
+    state.category = 'car';
+    state.options = [carOption];
+  });
+  const select = { action: 'select', offerId: carOption.id };
+  const details = await car.execute(third.id, select, 'browser');
+  assert.equal(details.state.view, 'details');
+  const prepared = await car.execute(third.id, select, 'tool');
+  assert.equal(prepared.state.view, 'review');
+  const status = await car.execute(third.id, { action: 'status' });
+  for (const result of [prepared, status]) {
+    assert.match(result.agentMessage ?? '', /Confirm test booking/);
+    assert.doesNotMatch(result.agentMessage ?? '', /ask for explicit test-booking confirmation/);
+  }
+  const book = { action: 'book', confirmationId: prepared.state.review!.confirmationId };
+  await assert.rejects(car.execute(third.id, book), { code: 'policies_required' });
+  await assert.rejects(car.execute(third.id, { ...book, acceptedPolicies: true }, 'tool'), { code: 'policies_required' });
+  assert.equal((await third.store.read(third.id)).operations.length, 0);
+  const queued = await car.execute(third.id, { ...book, acceptedPolicies: true });
+  assert.equal(queued.state.operations.length, 1);
   console.log('Travel consent, scoped auth, async worker, uncertainty, reset and redaction tests passed.');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

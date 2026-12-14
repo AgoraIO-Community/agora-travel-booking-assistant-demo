@@ -26,7 +26,7 @@ Use English for repository content, including documentation, code comments, UI c
 
 ## Travel scope
 
-Flights + Stay + Car use Duffel test APIs, Redis shared state and a separately supervised worker. Use seeded fictional adults and clearly labeled provider test locations. No live credentials, payments or real personal data. Search/select/review/consent are shared voice/click commands. Queued or uncertain operations are not confirmed bookings. Search failures must never imply a booking was submitted. Keep category access gates session-scoped and use RTM/reconnect/focus/manual state recovery rather than periodic polling. Preserve unresolved records across reset/restart and never blindly retry a provider write. See README and ARCHITECTURE for setup and limits.
+Flights + Stay + Car use Duffel test APIs, Redis shared state, Next.js `after()` and scheduled recovery. Use seeded fictional adults and clearly labeled provider test locations. No live credentials, payments or real personal data. Search/select/review/consent are shared voice/click commands. Queued or uncertain operations are not confirmed bookings. Search failures must never imply a booking was submitted. Keep category access gates session-scoped and use RTM/reconnect/focus/manual state recovery rather than periodic polling. Preserve unresolved records across reset/restart and never blindly retry a provider write. See README and ARCHITECTURE for setup and limits.
 
 ## Start here
 

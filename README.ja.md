@@ -6,7 +6,7 @@
 
 ## 機能と制限
 
-各予約で検索、選択、最新見積もりの確認、明示的同意を行います。独立 worker が予約を処理し、Redis に状態を保存、RTM で画面を更新します。不明な結果は確認中として保持し、再注文しません。架空の成人情報を使用します。宿泊と車は Duffel 専用のテスト地点で、航空券の目的地の実在庫ではありません。
+各予約で検索、選択、最新見積もりの確認、明示的同意を行います。Next.js が応答後に予約を処理し、Redis に状態を保存、RTM で画面を更新します。不明な結果は確認中として保持し、再注文しません。架空の成人情報を使用します。宿泊と車は Duffel 専用のテスト地点で、航空券の目的地の実在庫ではありません。
 
 プロバイダーが許可するキャンセルを扱います。リセットは未解決操作の終了後にテストセッションを閉じるだけで、予約のキャンセルではありません。実決済、身分証、複数端末アカウント、鉄道、観光チケット、航空券変更は対象外です。
 
@@ -18,26 +18,23 @@ Node.js 24、pnpm 9.15.9、Agora プロジェクト、Duffel テストトーク�
 pnpm install --frozen-lockfile
 # 既存の秘密情報を上書きせず、ファイルがない場合のみコピー。
 cp env.local.example .env.local
+pnpm run setup:secrets
 ```
 
 `NEXT_PUBLIC_AGORA_APP_ID`、`NEXT_AGORA_APP_CERTIFICATE`、`DUFFEL_ACCESS_TOKEN`、`REDIS_URL`、32 文字以上の `TRAVEL_SESSION_SECRET`、HTTPS の `AGENT_TOOL_SERVER_URL` を設定します。任意の `AGORA_CUSTOMER_ID` / `AGORA_CUSTOMER_SECRET` はサーバー RTM 用です。通知欠落は再接続、ページのフォーカス、手動更新で回復します。Duffel トークンは `duffel_test_` が必要です。
 
-Redis 起動後、別々のターミナルで実行します。
+Redis を起動した後に実行します。
 
 ```bash
 pnpm run doctor
 pnpm run dev
 ```
 
-```bash
-pnpm run worker
-```
-
-`ngrok http 3000` の HTTPS オリジンを設定してアプリを再起動します。Redis コマンドと設定表は [英語 README](README.md) を参照してください。開始後にマイクを許可し、サプライヤーのプライバシー条件は画面で個別に承認します。
+`ngrok http 3000` の HTTPS オリジンを設定してアプリを再起動します。Redis コマンドと設定表は [英語 README](README.md) を参照してください。開始後にマイクを許可し、見積もりにサプライヤーのプライバシーポリシーが含まれる場合は、内容を確認し、同意する場合のみチェックを入れて **Confirm test booking** をクリックします。その他の見積もりは音声でも確定できます。
 
 ## デプロイ・検証・拡張
 
-Next は Vercel に配置でき、独立 worker は [Dockerfile.worker](Dockerfile.worker) を使って永続コンテナで実行します。同じ Redis と設定を共有します。Web アプリだけでは予約処理できません。Redis の永続化を有効にし、未解決操作を追い出さないでください。
+公式のデプロイでは `AGENT_TOOL_SERVER_URL` が自動設定されます。`pnpm run setup:secrets` は `.env.local` の不足している秘密値を生成します。Vercel Production で `TRAVEL_SESSION_SECRET` と `CRON_SECRET` に別々の固定値を設定し、永続化と noeviction を有効にした Redis を使用します。Next.js の `after()` が予約とキャンセルを処理し、Vercel Cron が毎分 `Authorization: Bearer <CRON_SECRET>` 付きで `GET /api/travel/recover` を呼び出します。毎分実行できるプランが必要です。他の環境では同じ API を定期実行するか、[Dockerfile.worker](Dockerfile.worker) で `pnpm run worker` を実行します。
 
 `pnpm run verify` はチェック、モックテスト、本番ビルドを実行します。`pnpm run verify:travel` はプロバイダーへの実リクエストを送りません。`pnpm run verify:docker` はアプリコンテナを別途確認します。三カテゴリの実 sandbox、音声ツール、RTM、再起動回復、モバイル画面は別の検証証跡が必要です。結果不明時は状態を確認し、重複送信しないでください。
 
@@ -45,7 +42,7 @@ Next は Vercel に配置でき、独立 worker は [Dockerfile.worker](Dockerfi
 
 [実装レシピ](RECIPE.md) · [構成](ARCHITECTURE.md) · [第三者ライセンス](THIRD_PARTY_NOTICES.md) · [ライセンス](LICENSE)
 
-既存 UIkit、Inspector、Build、フィードバック、10 分間セッション制御を維持します。公開 npm パッケージと main デプロイはこのブランチと異なる場合があります。[リリース手順](docs/npm-release.md)を参照してください。
+既存 UIkit、Inspector、Build、フィードバック、10 分間セッション制御を維持します。公開 npm パッケージと main デプロイはこのブランチと異なる場合があります。[リリース手順](https://github.com/AgoraIO-Community/agora-travel-booking-assistant-demo/blob/main/docs/npm-release.md)を参照してください。
 
 ## トラブルシューティングの更新
 
