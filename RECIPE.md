@@ -2,11 +2,11 @@
 
 ## 1. Outcome
 
-Build an Agora voice-and-click assistant for Flights + Stay + Car through Duffel test APIs. Every category uses search → selection → refreshed review → explicit consent → asynchronous booking → provider receipt. No real travel or charge occurs.
+Build an Agora voice-and-click assistant for Flights and Cars through Duffel test APIs. Stays is disabled for new requests. Every category uses search → selection → refreshed review → explicit consent → asynchronous booking → provider receipt. No real travel or charge occurs.
 
 ## 2. Dependencies
 
-Node.js 24, pnpm 9.15.9, Agora Conversational AI, Duffel test token with Flights/Stays/Cars access, persistent Redis and scheduled recovery. See [README](README.md) for exact configuration and commands.
+Node.js 24, pnpm 9.15.9, Agora Conversational AI, Duffel test token with Flights/Cars access, persistent Redis and scheduled recovery. See [README](README.md) for exact configuration and commands.
 
 ## 3. Configure
 

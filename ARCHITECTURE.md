@@ -6,6 +6,8 @@ LandingPage retains token/invite bootstrap, RTM readiness, renewal and guarded s
 
 The existing official Next quickstart `app/api/invite-agent/route.ts` and Clinic `lib/agent-tools.ts`, `lib/clinic-events.ts` and click `sendText` path are the integration references. Agora uses managed HTTP tools with the existing STT → LLM → TTS pipeline, not a custom LLM server.
 
+The start button enters the call with a choice of flights or rental cars. Each request card opens its search form in a new call. The Stays entry remains visible as a disabled item. The voice search schema excludes stays, and the shared service rejects new hotel requests while retaining receipt and cancellation support. The travel adapter exposes only selected public fields for flight legs and car pickup and return. Captions and history omit internal screen notifications.
+
 ## Data and execution
 
 - `lib/travel/provider.ts`: fixed-origin Duffel test adapter, seeded identities, normalization and provider contract mapping.

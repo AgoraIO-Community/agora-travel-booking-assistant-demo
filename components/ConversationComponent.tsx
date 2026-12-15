@@ -21,6 +21,8 @@ import {
   type UserTranscription,
   type AgentTranscription,
 } from 'agora-agent-client-toolkit';
+import { latestExchange, isTravelUpdate } from '@/lib/travel/captions';
+import { Timer } from 'lucide-react';
 import { VoiceDock } from './agent-ui/voice-dock';
 import type { VoiceState } from './status';
 import {
@@ -106,12 +108,12 @@ export default function ConversationComponent({
   startupError,
   feedback,
   workspace,
-  onActivityChange,
   onInspectionChange,
 }: ConversationComponentProps) {
   const client = useRTCClient();
   const remoteUsers = useRemoteUsers();
   const [isEnabled, setIsEnabled] = useState(true);
+  const [speakerMuted, setSpeakerMuted] = useState(false);
   const [conversationOpen, setConversationOpen] = useState(false);
   const [micPending, setMicPending] = useState(false);
   const [isAgentConnected, setIsAgentConnected] = useState(false);
@@ -482,8 +484,11 @@ export default function ConversationComponent({
   // so the transcript panel renders user messages on the correct side.
   // Also normalize punctuation spacing for display when upstream text arrives compacted.
   const transcript = useMemo(() => {
-    return normalizeTranscript(rawTranscript, String(client.uid));
-  }, [rawTranscript, client.uid]);
+    return normalizeTranscript(rawTranscript, String(client.uid)).filter(item =>
+      (String(item.uid) === agentUID || String(item.uid) === String(client.uid) || String(item.uid) === agoraData.uid) &&
+      !(typeof item.text === 'string' && isTravelUpdate(item.text)),
+    );
+  }, [rawTranscript, client.uid, agentUID, agoraData.uid]);
 
   // Completed (END + INTERRUPTED) messages shown as history.
   // INTERRUPTED must be included — if the agent's first turn is cut off,
@@ -570,23 +575,8 @@ export default function ConversationComponent({
     (user) => String(user.uid) === agentUID,
   )?.audioTrack;
   useEffect(() => {
-    onActivityChange?.({
-      state: signalState,
-      micEnabled: microphoneState === 'on',
-      levelSource:
-        signalState === 'speaking'
-          ? agentAudioTrack
-          : signalState === 'listening' && microphoneState === 'on'
-            ? localMicrophoneTrack
-            : null,
-    });
-  }, [
-    signalState,
-    microphoneState,
-    agentAudioTrack,
-    localMicrophoneTrack,
-    onActivityChange,
-  ]);
+    agentAudioTrack?.setVolume(speakerMuted ? 0 : 100);
+  }, [speakerMuted, agentAudioTrack]);
 
   useEffect(() => {
     const errorEvents: InspectionEvent[] = connectionIssues.map((issue) => ({
@@ -692,6 +682,15 @@ export default function ConversationComponent({
 
   return (
     <QuickstartConversationLayout
+      workspace={workspace}
+      historyOpen={conversationOpen}
+      captions={latestExchange(transcript, agentUID)}
+      activity={{
+        state: signalState,
+        micEnabled: microphoneState === 'on',
+        levelSource: signalState === 'speaking' ? agentAudioTrack :
+          signalState === 'listening' && microphoneState === 'on' ? localMicrophoneTrack : null,
+      }}
       feedback={feedback}
       statusPanel={
         <div className="demo-session-meta">
@@ -703,8 +702,8 @@ export default function ConversationComponent({
             aria-live="off"
             title="This session ends automatically after 10 minutes."
           >
-            Demo ends in {Math.floor(sessionTimeRemaining / 60).toString().padStart(2, '0')}:
-            {(sessionTimeRemaining % 60).toString().padStart(2, '0')}
+            <Timer size={15} />{Math.floor(sessionTimeRemaining / 60).toString().padStart(2, '0')}:
+            {(sessionTimeRemaining % 60).toString().padStart(2, '0')} left
           </span>
           {sessionTimeRemaining <= 60 && (
             <span className="sr-only" role="status">
@@ -723,23 +722,6 @@ export default function ConversationComponent({
         </div>
       }
       transcriptPanel={
-        <>
-          {workspace}
-          {(() => {
-            const current = currentInProgressMessage ?? messageList.at(-1);
-            const segments = current?.turn_id == null ? [current?.text || ''] : transcript
-              .filter(item => String(item.uid) === String(current.uid) && item.turn_id === current.turn_id)
-              .map(item => item.text || '');
-            const fullTurn = segments.reduce((text, segment) => {
-              if (!segment || text.endsWith(segment)) return text;
-              if (segment.startsWith(text)) return segment;
-              return `${text} ${segment}`.trim();
-            }, '');
-            return current ? <div className="travel-captions" aria-label="Current spoken turn">
-              <span className="travel-eyebrow">{String(current.uid) === agentUID ? 'Agent' : 'You'}</span>
-              <p>{fullTurn || '…'}</p>
-            </div> : null;
-          })()}
           <div className="travel-history" hidden={!conversationOpen}>
             <QuickstartTranscriptPanel
               messageList={messageList}
@@ -749,7 +731,6 @@ export default function ConversationComponent({
               hidden={!conversationOpen}
             />
           </div>
-        </>
       }
       audio={
         <div className="hidden">
@@ -764,6 +745,8 @@ export default function ConversationComponent({
           microphoneState={microphoneState}
           ending={ending}
           micPending={micPending}
+          speakerMuted={speakerMuted}
+          onToggleSpeaker={() => setSpeakerMuted(muted => !muted)}
           conversationOpen={conversationOpen}
           conversationId="scenario-transcript"
           onToggleVoice={handleMicToggle}

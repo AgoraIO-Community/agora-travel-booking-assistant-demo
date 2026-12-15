@@ -5,7 +5,10 @@ import { pending, snapshot, TravelError, type Review, type TravelState } from '.
 import type { StateStore } from './store';
 import type { SessionRole } from './session';
 
-const categories = ['flight', 'stay', 'car'];
+const categories = ['flight', 'car'];
+function requireAvailable(category: string) {
+  if (category === 'stay') throw new TravelError('category_disabled', 'Stays are currently unavailable. Try flights or rental cars. No booking was submitted.', 403);
+}
 function requireOpen(state: TravelState) { if (state.closed) throw new TravelError('session_closed', 'Start a new test session.', 409); }
 function currentReview(state: TravelState, confirmationId: unknown, kind: Review['kind']) {
   const review = state.review;
@@ -31,7 +34,7 @@ function normalizeCarTimes(data: Record<string, unknown>) {
 }
 
 function criteriaInput(body: Record<string, unknown>): SearchInput {
-  if (!categories.includes(String(body.category))) throw new TravelError('invalid_category', 'Choose Flights, Stay or Car.');
+  if (!categories.includes(String(body.category))) throw new TravelError('invalid_category', 'Choose Flights or Cars.');
   const c = body.criteria;
   if (!c || typeof c !== 'object' || Array.isArray(c)) throw new TravelError('invalid_search', 'Provide dates and search criteria.');
   const data: Record<string, unknown> = { ...c };
@@ -57,6 +60,7 @@ export class TravelService {
     switch (body.action) {
       case 'status': break;
       case 'search': {
+        requireAvailable(String(body.category));
         const input = criteriaInput(body);
         const unavailable = state.unavailableCategories?.[input.category];
         if (unavailable) throw new TravelError('provider_access_required', unavailable, 403);
@@ -97,6 +101,7 @@ export class TravelService {
             requireOpen(s);
             const option = s.options.find(o => o.id === body.offerId);
             if (!option || s.searchGeneration !== state.searchGeneration) throw new TravelError('option_missing', 'Choose an option from the current results.', 409);
+            requireAvailable(option.category);
             s.selected = option; s.review = undefined; s.view = 'details';
             return option;
           });
@@ -107,6 +112,7 @@ export class TravelService {
           }
         }
         if (!selected) throw new TravelError('selection_required', 'Select a result first.');
+        requireAvailable(selected.category);
         const quote = await this.provider.quote(selected);
         await this.store.update(id, s => {
           requireOpen(s);
@@ -123,6 +129,7 @@ export class TravelService {
           // The consumed confirmation is also the operation identity, making retries safe.
           if (s.operations.some(o => o.id === body.confirmationId)) return;
           const review = currentReview(s, body.confirmationId, kind);
+          if (kind === 'book') requireAvailable(review.quote.category);
           if (kind === 'book' && review.quote.privacyPolicies?.length && (role !== 'browser' || body.acceptedPolicies !== true)) {
             throw new TravelError('policies_required', 'Review the supplier policies on screen. If you agree, check the box and click Confirm test booking.');
           }

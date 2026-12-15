@@ -2,11 +2,11 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
-A voice-and-click trip workspace for **Flights + Stay + Car** using Duffel test APIs. No real ticket, hotel room, rental or charge is created. This branch adds provider adapters and Redis-backed booking recovery; actual account access and voice acceptance must be verified before deployment.
+A voice-and-click trip workspace for **Flights + Cars** using Duffel test APIs. No real ticket, hotel room, rental or charge is created. This branch adds provider adapters and Redis-backed booking recovery; actual account access and voice acceptance must be verified before deployment.
 
 ## What you can do
 
-Search and compare sandbox options, refresh a quote, explicitly confirm an individual test booking, inspect its receipt and request supported cancellation. Flights use fictional adults; hotels/cars use Duffel's special test location, visibly labeled. Prices/schedules are test data. No real identities, payments, trains, activities, cross-device accounts or flight changes.
+Search and compare sandbox options, refresh a quote, explicitly confirm an individual test booking, inspect its receipt and request supported cancellation. Flights use fictional adults; rental cars use Duffel's special test location, visibly labeled. Prices/schedules are test data. No real identities, payments, trains, activities, cross-device accounts or flight changes.
 
 The tool returns pending promptly. Next.js calls Duffel after sending the response, stores the result in Redis and notifies the UI through RTM. An uncertain response stays “Checking result” rather than falsely becoming a failed or confirmed booking. Voice and clicks use the same state. Reset closes this test session after operations resolve; it does not cancel provider bookings.
 
@@ -35,7 +35,7 @@ Configure the actual values privately using [env.local.example](env.local.exampl
 | `AGENT_TOOL_SERVER_URL` | Public HTTPS app origin; use ngrok for local tool callbacks |
 | `AGORA_CUSTOMER_ID`, `AGORA_CUSTOMER_SECRET` | Server RTM publish credentials for automatic updates; without them use Refresh |
 
-Request access to [Duffel Stays](https://duffel.com/docs/guides/getting-started-with-stays) and [Duffel Cars](https://duffel.com/docs/guides/getting-started-with-cars) in addition to Flights. Missing provider access fails honestly; there is no automatic fake inventory fallback.
+Request access to [Duffel Cars](https://duffel.com/docs/guides/getting-started-with-cars) in addition to Flights. Missing provider access fails honestly; there is no automatic fake inventory fallback.
 
 Start Redis with persistence and no eviction for operation records. For a local Docker installation:
 
@@ -50,7 +50,7 @@ pnpm run doctor
 pnpm run dev
 ```
 
-Expose the app through `ngrok http 3000`, put its HTTPS origin in `AGENT_TOOL_SERVER_URL`, and restart the app. Open the page, start the assistant and try “Find a test flight from JFK to LAX in two weeks.” Then try Stay and Car. If a quote includes supplier privacy policies, review them, check the box if you agree and click **Confirm test booking** on screen. Other quotes can also be confirmed by voice.
+Expose the app through `ngrok http 3000`, put its HTTPS origin in `AGENT_TOOL_SERVER_URL`, and restart the app. Open the page, start the assistant and try “Find a test flight from JFK to LAX in two weeks.” Then try a rental car. If a quote includes supplier privacy policies, review them, check the box if you agree and click **Confirm test booking** on screen. Other quotes can also be confirmed by voice.
 
 ## Deployment
 
@@ -79,7 +79,7 @@ The existing source-adopted UIkit components, Inspector, Build, feedback and ten
 
 ## Troubleshooting voice and provider access
 
-A Stay search denied by Duffel is shown as an account-access limitation, not a pending booking. That category is disabled for the current session; enable the product with Duffel and start a new session to retry. Other categories remain usable. No simulated inventory replaces a provider error.
+Stays is disabled in the interface and voice tools. New hotel requests are blocked before reaching Duffel. A provider access denial for another category disables that category for the current session. Other categories remain usable. No simulated inventory replaces a provider error.
 
 RTM triggers state refreshes. Reconnect, page focus and the Refresh button recover missed updates; there is no periodic snapshot polling. If server RTM publishing is not configured, the page explicitly asks you to use Refresh for pending bookings.
 

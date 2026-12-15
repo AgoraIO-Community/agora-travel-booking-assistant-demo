@@ -10,6 +10,19 @@ export type SearchInput = {
   pickupTime?: string;
   dropoffTime?: string;
 };
+export type FlightLeg = {
+  from: string; to: string; depart: string; arrive: string; duration: string;
+  fromZone: string; toZone: string; stops: number; cabin: string; baggage: string;
+};
+export type TripSummary = {
+  legs?: FlightLeg[];
+  adults?: number;
+  pickup?: string;
+  dropoff?: string;
+  payment?: string;
+  mileage?: string;
+  passengers?: number;
+};
 /** providerData is server-only. Never serialize it to the model or browser. */
 export type TravelOption = {
   id: string;
@@ -18,6 +31,7 @@ export type TravelOption = {
   subtitle: string;
   total: Money;
   details: string[];
+  summary?: TripSummary;
   expiresAt?: string;
   providerData: Record<string, unknown>;
 };
@@ -26,6 +40,7 @@ export type TravelBooking = {
   id: string;
   category: TravelCategory;
   reference: string;
+  summary?: TripSummary;
   status: 'confirmed' | 'cancelled' | 'pending' | 'failed';
   title: string;
   total: Money;

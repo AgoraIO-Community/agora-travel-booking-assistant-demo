@@ -84,7 +84,13 @@ async function main() {
     };
     let requests = 0;
     DuffelProvider.prototype.search = async () => { requests++; throw new ProviderError('provider_access_required', 'Provider denied access.'); };
-    const denied = await search();
+    for (const role of ['tool', 'browser'] as const) {
+      const disabled = await search('stay', role);
+      assert.equal(disabled.status, 403);
+      assert.equal((await disabled.json()).code, 'category_disabled');
+    }
+    assert.equal(requests, 0, 'Disabled stays must never reach Duffel');
+    const denied = await search('car');
     assert.equal(denied.status, 403);
     const failure = await denied.json();
     assert.equal(failure.code, 'provider_access_required');
@@ -92,12 +98,12 @@ async function main() {
     assert.doesNotMatch(failure.message, /processing/);
     assert.equal(failure.state.view, 'search');
     assert.equal(failure.state.operations.length, 0);
-    assert.ok(failure.state.unavailableCategories.stay);
-    assert.equal((await search()).status, 403);
+    assert.ok(failure.state.unavailableCategories.car);
+    assert.equal((await search('car')).status, 403);
     assert.equal(requests, 1, 'Denied category is gated for this session');
     DuffelProvider.prototype.search = async () => [{ id: 'off_shared', category: 'flight', title: 'Shared flight', subtitle: 'JFK to LAX', total: { amount: '100', currency: 'USD' }, details: [], providerData: { private: 'redact-me' } }];
     const flight = await search('flight');
-    assert.equal(flight.status, 200, 'Stay access denial must not disable flights');
+    assert.equal(flight.status, 200, 'Car access denial must not disable flights');
     const flightResult = await flight.json();
     assert.equal(flightResult.state.searchError, undefined);
     assert.match(flightResult.agentMessage, new RegExp('Trip revision ' + flightResult.state.revision));
@@ -105,6 +111,8 @@ async function main() {
     const voiceState = (await status.json()).state;
     assert.deepEqual(voiceState, flightResult.state, 'Status tool must see exactly the browser search result');
     assert.doesNotMatch(JSON.stringify(voiceState), /redact-me/);
+    // Reset the simulated denial for the independent car payload tests.
+    await store.update(browserAuth.id, state => { state.unavailableCategories = {}; });
     // Replay the two observed voice payloads and check what reaches Duffel.
     const carRequests: unknown[] = [];
     DuffelProvider.prototype.search = async input => { carRequests.push(input); return []; };

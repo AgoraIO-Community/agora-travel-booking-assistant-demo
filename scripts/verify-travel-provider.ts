@@ -1,3 +1,7 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { TravelQuote as QuoteCard } from '../components/TravelQuote';
+import { latestExchange } from '../lib/travel/captions';
 import assert from 'node:assert/strict';
 import { DuffelProvider, ProviderError, validateSearch } from '../lib/travel/provider';
 import type { TravelQuote } from '../lib/travel/types';
@@ -25,6 +29,30 @@ async function main() {
   assert.throws(() => validateSearch({ ...input, startDate: '2027-02-30' }), /valid calendar/);
   assert.throws(() => validateSearch({ ...input, origin: 'JFK/..' }), /airport/);
   assert.throws(() => validateSearch({ ...input, adults: 3 as 1 }), /seeded adults/);
+
+  const segment = {
+    origin: { iata_code: 'JFK', time_zone: 'America/New_York' },
+    destination: { iata_code: 'LAX', time_zone: 'America/Los_Angeles' },
+    departing_at: '2027-01-15T10:50:00', arriving_at: '2027-01-15T13:42:00', duration: 'PT5H52M',
+    passengers: [{ cabin_class: 'economy', baggages: [{ quantity: 1, type: 'checked' }] }],
+  };
+  const itinerary = new DuffelProvider('duffel_test_fixture', sequence([{ offers: [
+    { ...offer, slices: [{ segments: [segment] }] },
+    { ...offer, slices: [{ segments: [{ ...segment, departing_at: '2027-07-15T00:00:00', arriving_at: '2027-07-15T12:00:00' }] }] },
+  ] }]));
+  const [winter, summer] = await itinerary.search(input);
+  const card = (quote: typeof winter) => renderToStaticMarkup(createElement(QuoteCard, { quote }));
+  for (const text of ['10:50 AM', '1:42 PM', 'EST', 'PST', '1 checked', '5h 52m']) assert.ok(card(winter).includes(text), text);
+  for (const text of ['12:00 AM', '12:00 PM', 'EDT', 'PDT']) assert.ok(card(summer).includes(text), text);
+  const captions = latestExchange([
+    { uid: '1', text: 'Which flight?' },
+    { uid: '1', text: 'Trip revision 12. Read get_travel_status' },
+    { uid: '2', turn_id: 2, text: 'Try' },
+    { uid: '2', turn_id: 2, text: 'Try this' },
+    { uid: '2', turn_id: 2, text: 'one.' },
+    { uid: '1', text: 'Travel operation op-1 has updated. Call get_travel_status once.' },
+  ], '2');
+  assert.deepEqual(captions.map(c => c.text), ['Which flight?', 'Try this one.']);
 
   const provider = new DuffelProvider('duffel_test_fixture', sequence([{ offers: [offer, { ...offer, id: 'off_other', owner: { name: 'Other airline' } }] }, offer, offer, { ...offer, id: 'ord_test1', booking_reference: 'ABC123', metadata: { demo_operation: 'op1' }, offer_id: 'off_test1' }]));
   const options = await provider.search(input);

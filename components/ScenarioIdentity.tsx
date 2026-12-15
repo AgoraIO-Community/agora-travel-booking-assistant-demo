@@ -1,8 +1,8 @@
 'use client';
 
 import Image from 'next/image';
-import { ArrowUpRight } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { ArrowUpRight, Menu, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from './ui/button';
 import { DialogTrigger } from './ui/dialog';
 import type { ScenarioPresentation } from '@/lib/presentation';
@@ -16,6 +16,25 @@ export function ScenarioIdentity({
   onInspect: () => void;
   onFeedback: () => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: Event) => {
+      if (!headerRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setOpen(false); trigger.current?.focus(); }
+    };
+    document.addEventListener('keydown', escape);
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => {
+      document.removeEventListener('keydown', escape);
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+    };
+  }, [open]);
   const headerRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const header = headerRef.current;
@@ -57,10 +76,15 @@ export function ScenarioIdentity({
         </a>
         <div className="demo-identity">
           <h1>{scenario.name}</h1>
-          <p>{scenario.purpose}</p>
+          <span className="sr-only">{scenario.purpose}</span>
         </div>
       </div>
-      <nav className="demo-header-actions" aria-label="Demo tools">
+      <button ref={trigger} className="travel-menu" aria-label={open ? 'Close menu' : 'Open menu'}
+        aria-expanded={open} aria-controls="travel-tools" onClick={() => setOpen(!open)}>
+        {open ? <X size={19} /> : <Menu size={19} />}
+      </button>
+      <nav id="travel-tools" data-open={open} className="demo-header-actions" aria-label="Demo tools"
+        onClick={() => setOpen(false)}>
         <DialogTrigger asChild>
           <Button
             variant="ghost"
@@ -99,6 +123,7 @@ export function ScenarioIdentity({
             View Recipe <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
           </a>
         </Button>
+        <span id="travel-build-slot" />
       </nav>
     </header>
   );

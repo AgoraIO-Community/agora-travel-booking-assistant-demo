@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import type { AgentSignalSnapshot } from '@/lib/agent-signal';
 import type { InspectionSnapshot } from '@/lib/inspection';
 import type { RTMClient } from 'agora-rtm';
 
@@ -49,6 +48,5 @@ export interface ConversationComponentProps {
   startupError?: string;
   feedback?: ReactNode;
   workspace?: ReactNode;
-  onActivityChange?: (snapshot: AgentSignalSnapshot) => void;
   onInspectionChange?: (snapshot: InspectionSnapshot) => void;
 }

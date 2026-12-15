@@ -14,13 +14,13 @@ export function getScenarioTools(origin?: string, token?: string): LlmTool[] {
     return { type: 'function', function: { name, description, parameters: { type: 'object', properties, required: keys, additionalProperties: false } }, server: { method: 'POST', url: new URL('/api/travel-tools', origin).href, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: { action, ...Object.fromEntries(keys.map(key => [key, '{{args.' + key + '}}'])) } } };
   }
   return [
-    tool('search', 'search_travel', 'Search Duffel test flights, stays or cars. Stays and cars use explicitly labeled provider test locations. Only seeded fictional adults; no real traveler data. For cars, send startDate and endDate separately from pickupTime and dropoffTime.', {
-      category: { type: 'string', enum: ['flight', 'stay', 'car'] },
+    tool('search', 'search_travel', 'Search Duffel test flights or cars. Cars use explicitly labeled provider test locations. Only seeded fictional adults; no real traveler data. For cars, send startDate and endDate separately from pickupTime and dropoffTime.', {
+      category: { type: 'string', enum: ['flight', 'car'] },
       criteria: {
         type: 'object',
         properties: {
-          startDate: { ...string, description: 'Departure, check-in or car pickup date in YYYY-MM-DD format.' },
-          endDate: { ...string, description: 'Return, check-out or car drop-off date in YYYY-MM-DD format. Required except for one-way flights.' },
+          startDate: { ...string, description: 'Departure or car pickup date in YYYY-MM-DD format.' },
+          endDate: { ...string, description: 'Return or car drop-off date in YYYY-MM-DD format. Required except for one-way flights.' },
           origin: { ...string, description: 'Flight origin IATA code' },
           destination: { ...string, description: 'Flight destination IATA code' },
           adults: { type: 'integer', enum: [1, 2] },

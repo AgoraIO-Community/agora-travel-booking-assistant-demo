@@ -2,7 +2,9 @@
 
 // Adapted from shczhen/agent-ui ui/agent/voice-dock.tsx (revision 87f2dd6).
 import type { MouseEventHandler, ReactNode } from 'react';
-import { MessageSquareText, Mic, MicOff, PhoneOff } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Volume2, VolumeX, MessageSquareText, Mic, MicOff, PhoneOff } from 'lucide-react';
 import { Button, Surface, cn } from '@/ui';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { VoiceState } from '@/components/status';
@@ -19,6 +21,8 @@ const MICROPHONE_COPY: Record<MicrophoneState, string> = {
 export interface VoiceDockProps {
   state: VoiceState;
   microphoneState: MicrophoneState;
+  speakerMuted: boolean;
+  onToggleSpeaker: () => void;
   conversationOpen: boolean;
   conversationId: string;
   onToggleConversation: () => void;
@@ -34,6 +38,8 @@ export interface VoiceDockProps {
 export function VoiceDock({
   state,
   microphoneState,
+  speakerMuted,
+  onToggleSpeaker,
   conversationOpen,
   conversationId,
   onToggleConversation,
@@ -45,6 +51,8 @@ export function VoiceDock({
   onBuild,
   className,
 }: VoiceDockProps) {
+  const [buildSlot, setBuildSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { setBuildSlot(document.getElementById('travel-build-slot')); }, []);
   const micEnabled = microphoneState === 'on';
   const micReady = micEnabled || microphoneState === 'muted';
   const micLabel = micReady ? (micEnabled ? 'Mute microphone' : 'Unmute microphone') : 'Microphone';
@@ -60,7 +68,7 @@ export function VoiceDock({
     >
       <span className="ui-sr-only" role="status">{ending ? 'Ending session' : MICROPHONE_COPY[microphoneState]}</span>
       <div className="ui-voice-dock-actions demo-voice-dock-call">
-        {devices}
+        <div className="travel-device">{devices}</div>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -77,6 +85,9 @@ export function VoiceDock({
           </TooltipTrigger>
           <TooltipContent>{micLabel}</TooltipContent>
         </Tooltip>
+        <Button icon variant="secondary" aria-pressed={speakerMuted} aria-label={speakerMuted ? 'Unmute assistant' : 'Mute assistant'} onClick={onToggleSpeaker}>
+          {speakerMuted ? <VolumeX /> : <Volume2 />}
+        </Button>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button icon variant="secondary" disabled={ending || state === 'ended'} aria-label="End voice session" onClick={onEnd}>
@@ -100,7 +111,7 @@ export function VoiceDock({
           </TooltipTrigger>
           <TooltipContent>{transcriptLabel}</TooltipContent>
         </Tooltip>
-        <Button variant="primary" onClick={onBuild}>Build Now</Button>
+        {buildSlot && createPortal(<Button variant="primary" onClick={onBuild}>Build Now</Button>, buildSlot)}
       </div>
     </Surface>
   );

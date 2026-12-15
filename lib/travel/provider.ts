@@ -59,6 +59,16 @@ function stayDetails(rate: Obj): string[] {
     rate.due_at_accommodation_amount == null ? 'Additional amount due at property: unknown.' : `Due at property: ${safe(rate.due_at_accommodation_currency)} ${safe(rate.due_at_accommodation_amount)}.`,
     ...terms(rate.conditions), ...(cancellation.length ? cancellation : ['Cancellation terms not supplied; no refund promise.'])].filter(Boolean);
 }
+function rentalSummary(data: Obj, input?: SearchInput) {
+  const car = object(data.car);
+  return {
+    pickup: [safe(data.pickup_date) || input?.startDate, safe(data.pickup_time) || input?.pickupTime].filter(Boolean).join('T'),
+    dropoff: [safe(data.dropoff_date) || input?.endDate, safe(data.dropoff_time) || input?.dropoffTime].filter(Boolean).join('T'),
+    passengers: typeof car.max_passengers === 'number' ? car.max_passengers : undefined,
+    mileage: safe(object(data.mileage).type),
+    payment: safe(data.payment_type),
+  };
+}
 function carDetails(data: Obj): string[] {
   const car = object(data.car); const mileage = object(data.mileage);
   const locationLines = ['pickup_location', 'dropoff_location'].flatMap(key => { const loc = object(data[key]); const addr = object(loc.address); return [
@@ -73,6 +83,22 @@ function carDetails(data: Obj): string[] {
 }
 function flightOption(raw: Obj, input: SearchInput): TravelOption {
   assertSandbox(raw); const slices = array(raw.slices);
+  const legs = slices.flatMap(slice => {
+    const segments = array(slice.segments);
+    const first = segments[0], last = segments.at(-1);
+    if (!first || !last) return [];
+    const origin = object(first.origin), destination = object(last.destination);
+    const passenger = object(array(first.passengers)[0]);
+    return [{
+      from: safe(origin.iata_code), to: safe(destination.iata_code),
+      fromZone: safe(origin.time_zone), toZone: safe(destination.time_zone),
+      depart: safe(first.departing_at), arrive: safe(last.arriving_at),
+      stops: segments.length - 1 + segments.reduce((sum, seg) => sum + array(seg.stops).length, 0),
+      duration: safe(slice.duration) || (segments.length === 1 ? safe(first.duration) : ''),
+      cabin: safe(passenger.cabin_class),
+      baggage: segments.length === 1 ? array(passenger.baggages).map(b => [b.quantity, safe(b.type).replaceAll('_', '-')].join(' ')).join(' · ') : '',
+    }];
+  });
   const details = slices.flatMap(slice => array(slice.segments).map(seg => {
     const from = object(seg.origin); const to = object(seg.destination);
     const cabin = object(array(seg.passengers)[0]);
@@ -80,7 +106,7 @@ function flightOption(raw: Obj, input: SearchInput): TravelOption {
   }));
   const conditions = object(raw.conditions);
   for (const [name, value] of Object.entries(conditions)) { const c = object(value); details.push(`${name.replaceAll('_', ' ')}: ${typeof c.allowed === 'boolean' ? c.allowed ? 'allowed' : 'not allowed' : 'unknown'}${c.penalty_amount ? `; penalty ${safe(c.penalty_currency)} ${safe(c.penalty_amount)}` : ''}`); }
-  return { id: required(raw.id, 'offer id'), category: 'flight', title: `${input.origin} to ${input.destination}`, subtitle: safe(object(raw.owner).name), total: money(raw), details: [...details, TEST_LABEL], expiresAt: expiry(raw.expires_at), providerData: { raw, input } };
+  return { id: required(raw.id, 'offer id'), category: 'flight', summary: { legs, adults: input.adults }, title: `${input.origin} to ${input.destination}`, subtitle: safe(object(raw.owner).name), total: money(raw), details: [...details, TEST_LABEL], expiresAt: expiry(raw.expires_at), providerData: { raw, input } };
 }
 
 export class DuffelProvider implements TravelProvider {
@@ -114,7 +140,7 @@ export class DuffelProvider implements TravelProvider {
     }
     if (input.category === 'car') {
       const result = object(await this.request('/cars/search', 'POST', { pickup_date: input.startDate, dropoff_date: input.endDate, pickup_time: input.pickupTime || '10:00', dropoff_time: input.dropoffTime || '10:00', pickup_location: TEST_LOCATION, dropoff_location: TEST_LOCATION, driver: { age: Number(input.startDate.slice(0, 4)) - 1990, residence_country_code: 'US' } }));
-      return array(result.rates).filter(x => x.payment_type === 'postpaid' && object(x.supplier).name === 'Duffel Test Drive').slice(0, 12).map(x => ({ id: required(x.id, 'car rate'), category: 'car', title: safe(object(x.car).name), subtitle: 'Duffel Test Drive · special test location', total: money(x), details: carDetails({ ...result, ...x }), expiresAt: expiry(x.expires_at), providerData: { raw: x, input } }));
+      return array(result.rates).filter(x => x.payment_type === 'postpaid' && object(x.supplier).name === 'Duffel Test Drive').slice(0, 12).map(x => ({ id: required(x.id, 'car rate'), category: 'car', summary: rentalSummary(x, input), title: safe(object(x.car).name), subtitle: 'Duffel Test Drive · special test location', total: money(x), details: carDetails({ ...result, ...x }), expiresAt: expiry(x.expires_at), providerData: { raw: x, input } }));
     }
     const result = object(await this.request('/stays/search', 'POST', { rooms: 1, guests: Array.from({ length: input.adults! }, () => ({ type: 'adult' })), check_in_date: input.startDate, check_out_date: input.endDate, location: TEST_LOCATION }));
     const options: TravelOption[] = [];
@@ -142,7 +168,7 @@ export class DuffelProvider implements TravelProvider {
     if (option.category === 'car' && raw.payment_type !== 'postpaid') throw new ProviderError('unsupported_payment', 'This demo only books postpaid car rates without card details.');
     if (option.category === 'stay' && !rate) throw new ProviderError('invalid_provider_response', 'The selected room rate is missing from the quote.');
     const expiresAt = expiry(raw.expires_at || rate?.expires_at || option.expiresAt) || new Date(Date.now() + 180000).toISOString();
-    return { ...option, quoteId: required(raw.id, 'quote id'), total: money(raw), expiresAt, details: option.category === 'car' ? carDetails(raw) : [`${input.startDate} to ${input.endDate}; ${input.adults} adult(s), one room.`, ...stayDetails({ ...rate, due_at_accommodation_amount: raw.due_at_accommodation_amount, due_at_accommodation_currency: raw.due_at_accommodation_currency }), TEST_LABEL], privacyPolicies: option.category === 'car' ? terms(raw.privacy_policies) : [], providerData: { ...option.providerData, raw, reviewedFingerprint: fingerprint(raw) } };
+    return { ...option, summary: option.category === 'car' ? rentalSummary(raw, input) : undefined, quoteId: required(raw.id, 'quote id'), total: money(raw), expiresAt, details: option.category === 'car' ? carDetails(raw) : [`${input.startDate} to ${input.endDate}; ${input.adults} adult(s), one room.`, ...stayDetails({ ...rate, due_at_accommodation_amount: raw.due_at_accommodation_amount, due_at_accommodation_currency: raw.due_at_accommodation_currency }), TEST_LABEL], privacyPolicies: option.category === 'car' ? terms(raw.privacy_policies) : [], providerData: { ...option.providerData, raw, reviewedFingerprint: fingerprint(raw) } };
   }
   async book(quote: TravelQuote, operationId: string): Promise<TravelBooking> {
     assertTestToken(this.token);
@@ -168,12 +194,12 @@ export class DuffelProvider implements TravelProvider {
     try { return this.normalizeBooking(raw, quote.category, quote); }
     catch (error) { throw new ProviderError(error instanceof ProviderError ? error.code : 'invalid_provider_response', 'The booking response could not be verified. Reconciliation is required.', true); }
   }
-  private normalizeBooking(raw: Obj, category: TravelCategory, original: Pick<TravelOption, 'title' | 'total' | 'details'>): TravelBooking {
+  private normalizeBooking(raw: Obj, category: TravelCategory, original: Pick<TravelOption, 'title' | 'total' | 'details' | 'summary'>): TravelBooking {
     assertSandbox(raw);
     const status = raw.cancelled_at || raw.status === 'cancelled' ? 'cancelled' : category === 'flight' ? 'confirmed' : raw.status === 'confirmed' ? 'confirmed' : raw.status === 'failed' ? 'failed' : 'pending';
     if (category === 'flight' && raw.live_mode !== false) throw new ProviderError('invalid_provider_response', 'Flight order test mode was not confirmed.');
     const details = category === 'car' && raw.pickup_date && raw.dropoff_date && raw.car ? carDetails(raw) : original.details;
-    return { id: required(raw.id, 'booking id'), category, reference: safe(raw.booking_reference || raw.reference) || 'Provider reference pending', status, title: original.title, total: raw.total_amount ? money(raw) : original.total, details, providerData: { raw, original } };
+    return { id: required(raw.id, 'booking id'), category, reference: safe(raw.booking_reference || raw.reference) || 'Provider reference pending', status, title: original.title, summary: category === 'car' && raw.pickup_date && raw.dropoff_date ? rentalSummary(raw) : original.summary, total: raw.total_amount ? money(raw) : original.total, details, providerData: { raw, original } };
   }
   async retrieve(booking: TravelBooking): Promise<TravelBooking> {
     const raw = object(await this.request(`${bookingPath(booking.category)}/${idPath(booking.id)}`));

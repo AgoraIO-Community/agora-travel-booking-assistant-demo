@@ -4,17 +4,13 @@ export type { ScenarioPresentation } from '@/types/presentation';
 export const presentation: ScenarioPresentation = {
   "id": "03-travel-booking",
   "name": "Travel Booking Assistant",
-  "purpose": "Flights, stays and rental cars in one test itinerary",
-  "summary": "Compare Duffel test options and book a flight, stay or car by voice or click.",
+  "purpose": "Flights and rental cars in one test itinerary",
+  "summary": "Compare flights and rental cars by voice or start with a request below.",
   "featuresHeading": "Your test itinerary",
   "features": [
     {
       "icon": "plane",
       "title": "Compare test flights"
-    },
-    {
-      "icon": "bedDouble",
-      "title": "Choose a stay"
     },
     {
       "icon": "calendarCheck",

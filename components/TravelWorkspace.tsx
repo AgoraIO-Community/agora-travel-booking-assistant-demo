@@ -2,41 +2,33 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { RTMClient } from 'agora-rtm';
-import { Plane, BedDouble, CarFront, ArrowLeft, ArrowRight, RefreshCw, Check, Clock3 } from 'lucide-react';
+import { BriefcaseBusiness, LockKeyhole, ArrowLeft, ArrowRight, RefreshCw, Clock3 } from 'lucide-react';
 import { Button } from './ui/button';
-import type { TravelCategory, Money } from '@/lib/travel/types';
+import { SandboxNote, TravelRequests, travelCategories, type SearchCategory } from './TravelRequests';
+import { money, Receipt, TravelQuote } from './TravelQuote';
 import '../styles/travel.css';
 
 import { createRefreshQueue } from '@/lib/travel/refresh-queue';
 import type { TravelSnapshot } from '@/lib/travel/state';
 type Operation = TravelSnapshot['operations'][number];
 type ResponseBody = { ok: boolean; code?: string; message?: string; state?: TravelSnapshot; agentMessage?: string };
-const categories = [
-  { id: 'flight' as const, name: 'Flights', Icon: Plane },
-  { id: 'stay' as const, name: 'Stay', Icon: BedDouble },
-  { id: 'car' as const, name: 'Car', Icon: CarFront },
-];
 const pending = (operation: Operation) => ['queued', 'running', 'reconciling'].includes(operation.status);
-function money(value: Money) {
-  const amount = Number(value.amount);
-  try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: value.currency }).format(amount); }
-  catch { return `${value.amount} ${value.currency}`; }
-}
 function futureDate(days: number) {
   const date = new Date();
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
 
-export function TravelWorkspace({ session, active, liveUpdates, rtmClient, channel, agentUid, onReset }: {
+export function TravelWorkspace({ initialCategory, session, active, liveUpdates, rtmClient, channel, agentUid, onReset }: {
+  initialCategory?: SearchCategory;
   session?: string; active: boolean; liveUpdates?: boolean; rtmClient?: RTMClient | null; channel?: string;
   agentUid?: string;
   onReset: () => Promise<boolean>;
 }) {
   const [snapshot, setSnapshot] = useState<TravelSnapshot>();
-  const [category, setCategory] = useState<TravelCategory>('flight');
+  const [category, setCategory] = useState<SearchCategory>(initialCategory ?? 'flight');
   const [startDate, setStartDate] = useState(() => futureDate(14));
-  const [endDate, setEndDate] = useState(() => futureDate(18));
+  const [endDate, setEndDate] = useState(() => futureDate(19));
   const [roundTrip, setRoundTrip] = useState(true);
   const [adults, setAdults] = useState<1 | 2>(1);
   const [origin, setOrigin] = useState('JFK');
@@ -48,7 +40,10 @@ export function TravelWorkspace({ session, active, liveUpdates, rtmClient, chann
   const [syncError, setSyncError] = useState('');
   const [retryMessage, setRetryMessage] = useState('');
   const [acceptedPolicies, setAcceptedPolicies] = useState(false);
-  const [view, setView] = useState<'search' | 'results' | 'detail' | 'review' | 'itinerary'>('search');
+  const workspace = useRef<HTMLElement>(null);
+  const firstView = !active ? 'itinerary' : initialCategory ? 'search' : 'choose';
+  const [view, setView] = useState<'choose' | 'search' | 'results' | 'detail' | 'review' | 'itinerary'>(firstView);
+  useEffect(() => { workspace.current?.scrollTo({ top: 0 }); }, [view, category]);
   const [now, setNow] = useState(() => Date.now());
   const [today] = useState(() => futureDate(0));
   const currentSession = useRef(session);
@@ -63,16 +58,22 @@ export function TravelWorkspace({ session, active, liveUpdates, rtmClient, chann
     const previous = stateRef.current;
     stateRef.current = next;
     setSnapshot(next);
-    if (next.searchError) setView('search');
-    if (previous?.category !== next.category) setCategory(next.category);
-    if (next.review?.id !== previous?.review?.id) {
-      setAcceptedPolicies(false);
-      if (next.review) setView('review');
-    } else if (next.selected?.id !== previous?.selected?.id && next.selected) setView('detail');
-    else if (next.options !== previous?.options && next.view === 'results' && !next.selected) setView('results');
+    if (!active || (next.category === 'stay' && next.review?.kind !== 'cancel')) { setView('itinerary'); return; }
+    // A newly created empty session defaults to flight on the server. Respect a
+    // user's launch choice until the first shared search arrives.
+    if (next.view === 'search' && !next.searchError && !next.operations.length) return;
+    if (next.review?.id !== previous?.review?.id) setAcceptedPolicies(false);
     if (next.operations.some(op => !previous?.operations.some(old => old.id === op.id)) ||
-      next.bookings.length !== (previous?.bookings.length ?? 0)) setView('itinerary');
-  }, []);
+        next.bookings.length !== (previous?.bookings.length ?? 0)) {
+      setView('itinerary');
+    } else if (next.review) {
+      setCategory(next.review.quote.category === 'car' ? 'car' : 'flight');
+      setView('review');
+    } else if (next.searchError || next.view === 'searching' || next.view === 'results' || next.view === 'details') {
+      if (next.category !== 'stay') setCategory(next.category);
+      setView(next.searchError || next.view === 'searching' ? 'search' : next.selected ? 'detail' : 'results');
+    }
+  }, [active]);
 
   const sendContext = useCallback(async (text: string, expectedSession: string) => {
     const { AgoraVoiceAI, ChatMessageType, ChatMessagePriority } = await import('agora-agent-client-toolkit');
@@ -108,10 +109,10 @@ export function TravelWorkspace({ session, active, liveUpdates, rtmClient, chann
     stateRef.current = undefined;
     notifiedOperations.current.clear();
     setSnapshot(undefined);
-    setError(''); setSyncError(''); setRetryMessage(''); setView('search'); setBusy(false);
+    setError(''); setSyncError(''); setRetryMessage(''); setView(firstView); setBusy(false);
     if (session) void refresh();
     return () => { currentSession.current = undefined; };
-  }, [session, refresh]);
+  }, [session, refresh, firstView]);
 
   useEffect(() => {
     if (!session) return;
@@ -194,22 +195,32 @@ export function TravelWorkspace({ session, active, liveUpdates, rtmClient, chann
       ...(category === 'car' ? { pickupTime, dropoffTime } : {}),
     } });
   };
+  const choose = (id: SearchCategory) => {
+    if (!retryMessage) setError('');
+    setCategory(id);
+    setView('search');
+  };
   const review = snapshot?.review;
   const expired = !!review && Date.parse(review.expiresAt) <= now;
   const policies = (review?.quote.privacyPolicies ?? []);
   const results = (snapshot?.options ?? []).filter(option => option.category === category);
   const canSubmit = enabled && !busy && openOperations.length === 0;
-  const unavailable = snapshot?.unavailableCategories?.[category];
+  const unavailable = view === 'search' ? snapshot?.unavailableCategories?.[category] : undefined;
 
-  return <section className="travel-workspace" aria-label="Your test trip">
-    <div className="travel-topline"><span className="travel-test-label">Duffel test bookings · no real tickets or charges</span>
-      {session && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void refresh()} aria-label="Refresh trip"><RefreshCw size={14} /> Refresh</Button>}
-    </div>
-    <nav className="travel-tabs" aria-label="Travel categories">
-      {categories.map(({ id, name, Icon }) => <button key={id} type="button" aria-pressed={category === id && view !== 'itinerary'} onClick={() => { setCategory(id); setView('search'); }}><Icon size={17} />{name}</button>)}
-      <button type="button" aria-pressed={view === 'itinerary'} onClick={() => setView('itinerary')}>Your trip <span>{snapshot?.bookings.length ?? 0}</span></button>
-    </nav>
-    {!session && <p className="travel-hint">Start the voice assistant to search and book. You can speak or use these controls.</p>}
+  return <section ref={workspace} className="travel-workspace" aria-label="Your test trip">
+    {active && <nav className="travel-tabs" aria-label="Travel categories">
+      {travelCategories.map(({ id, name, Icon }) => id === 'stay' ? null :
+        <button key={id} type="button" aria-pressed={category === id && !['choose', 'itinerary'].includes(view)}
+          onClick={() => choose(id)}><Icon size={17} />{name}</button>)}
+      <button type="button" aria-pressed={view === 'itinerary'} onClick={() => setView('itinerary')}>
+        <BriefcaseBusiness size={17} />Your trip <span>{snapshot?.bookings.length ?? 0}</span>
+      </button>
+      <button disabled title="Currently unavailable"><LockKeyhole size={15} />Stays</button>
+    </nav>}
+    {view === 'choose' && <>
+      <h2>What do you need?</h2>
+      <TravelRequests onChoose={choose} compact />
+    </>}
     {snapshot?.searchError && snapshot.category === category && !error && !unavailable && view === 'search' && <p className="travel-error" role="alert">{snapshot.searchError.message}</p>}
     {unavailable && error !== unavailable && <p className="travel-hint">{unavailable}</p>}
     {session && active && !liveUpdates && <p className="travel-hint">Automatic trip updates are unavailable. Use Refresh to check a pending booking.</p>}
@@ -219,29 +230,57 @@ export function TravelWorkspace({ session, active, liveUpdates, rtmClient, chann
       void sendContext(retryMessage, session).then(() => { setRetryMessage(''); setError(''); }).catch(() => setError('The agent still did not receive the update. You can ask for your trip status aloud.'));
     }}>Retry agent update</Button>}</div>}
     {view === 'search' && <form onSubmit={search} className="travel-search"><fieldset disabled={!enabled || busy} className="travel-search-fields">
-      <div className="travel-section-heading"><h2>{category === 'flight' ? 'Where would you like to fly?' : category === 'stay' ? 'Find your test stay' : 'Find your test rental'}</h2><p>{category === 'flight' ? 'Compare flights for seeded fictional adult travelers.' : 'This guided sandbox uses Duffel’s special test location, not inventory at your flight destination.'}</p></div>
+      <div className="travel-section-heading"><h2>{category === 'flight' ? 'Where would you like to fly?' : 'Find your test rental'}</h2><p>{category === 'flight' ? 'Compare flights for seeded fictional adult travelers.' : 'This guided sandbox uses Duffel’s special test location, not inventory at your flight destination.'}</p></div>
       {category === 'flight' && <div className="travel-fields"><label>From airport<input value={origin} onChange={e => setOrigin(e.target.value)} required pattern="[A-Za-z]{3}" maxLength={3} placeholder="JFK" /></label><label>To airport<input value={destination} onChange={e => setDestination(e.target.value)} required pattern="[A-Za-z]{3}" maxLength={3} placeholder="LAX" /></label></div>}
       {category === 'flight' && <label className="travel-check"><input type="checkbox" checked={roundTrip} onChange={e => setRoundTrip(e.target.checked)} /> Round trip</label>}
-      <div className="travel-fields"><label>{category === 'flight' ? 'Departure' : category === 'stay' ? 'Check-in' : 'Pickup date'}<input type="date" value={startDate} min={today} onChange={e => setStartDate(e.target.value)} required /></label>
-        {(category !== 'flight' || roundTrip) && <label>{category === 'flight' ? 'Return' : category === 'stay' ? 'Check-out' : 'Drop-off date'}<input type="date" value={endDate} min={startDate} onChange={e => setEndDate(e.target.value)} required /></label>}
+      <div className="travel-fields"><label>{category === 'flight' ? 'Departure' : 'Pickup date'}<input type="date" value={startDate} min={today} onChange={e => setStartDate(e.target.value)} required /></label>
+        {(category !== 'flight' || roundTrip) && <label>{category === 'flight' ? 'Return' : 'Drop-off date'}<input type="date" value={endDate} min={startDate} onChange={e => setEndDate(e.target.value)} required /></label>}
       </div>
       {category === 'car' ? <div className="travel-fields"><label>Pickup time<input type="time" value={pickupTime} onChange={e => setPickupTime(e.target.value)} required /></label><label>Drop-off time<input type="time" value={dropoffTime} onChange={e => setDropoffTime(e.target.value)} required /></label></div> : <label className="travel-adults">Adults<select value={adults} onChange={e => setAdults(Number(e.target.value) as 1 | 2)}><option value="1">1 fictional adult</option><option value="2">2 fictional adults</option></select></label>}
       {category === 'car' && <p className="travel-hint">Seeded adult driver · pay-at-counter test rates · no card details</p>}
-      <Button type="submit" disabled={!canSubmit || !!unavailable}>{busy ? 'Searching…' : `Search ${category === 'flight' ? 'flights' : category === 'stay' ? 'stays' : 'cars'}`}<ArrowRight size={16} /></Button>
+      <Button type="submit" disabled={!canSubmit || !!unavailable}>{busy ? 'Searching…' : `Search ${category === 'flight' ? 'flights' : 'cars'}`}<ArrowRight size={16} /></Button>
     </fieldset></form>}
     {view === 'results' && <div className="travel-results"><div className="travel-section-heading"><Button variant="ghost" size="sm" onClick={() => setView('search')}><ArrowLeft size={14} /> Change search</Button><h2>{results.length ? 'Compare your options' : 'No options found'}</h2><p>{results.length ? 'Select an option to see details. Selection does not book.' : 'Try different dates or ask the assistant for another search.'}</p></div>
       {results.map(option => <article key={option.id} className="travel-result"><div><h3>{option.title}</h3><p>{option.subtitle}</p><p className="travel-price">{money(option.total)} <span>total</span></p></div><Button variant="outline" disabled={!canSubmit} onClick={() => void command({ action: 'select', offerId: option.id })}>Details <ArrowRight size={14} /></Button></article>)}
     </div>}
-    {view === 'detail' && snapshot?.selected && <div className="travel-details"><Button variant="ghost" size="sm" onClick={() => setView('results')}><ArrowLeft size={14} /> Options</Button><h2>{snapshot.selected.title}</h2><p>{snapshot.selected.subtitle}</p><ul>{snapshot.selected.details.map((detail, index) => <li key={index}>{detail}</li>)}</ul><p className="travel-price">{money(snapshot.selected.total)} <span>total</span></p><p className="travel-hint">We’ll refresh the price and terms before you confirm.</p><Button disabled={!canSubmit} onClick={() => void command({ action: 'prepare' })}>Review test booking <ArrowRight size={16} /></Button></div>}
-    {view === 'review' && review && <div className="travel-review"><p className="travel-eyebrow">{review.kind === 'cancel' ? 'Cancellation review' : 'Your test booking'}</p><h2>{review.quote.title}</h2><p>{review.quote.subtitle}</p><ul>{review.quote.details.map((detail, index) => <li key={index}>{detail}</li>)}</ul>{review.kind === 'cancel' ? (review.refund ? <p className="travel-price">{money(review.refund)} <span>test refund</span></p> : <p className="travel-hint">Refund amount is not provided by this cancellation quote.</p>) : <p className="travel-price">{money(review.quote.total)} <span>total</span></p>}<p className="travel-hint">{expired ? 'This review expired. Request a fresh review before confirming.' : 'Confirm only after checking the dates, details and terms. No real travel or payment is created.'}</p>
-      {policies.length > 0 && <label className="travel-check"><input type="checkbox" checked={acceptedPolicies} onChange={e => setAcceptedPolicies(e.target.checked)} /><span>I accept the provider policies for this test booking: {policies.map((policy, index) => <span className="travel-policy" key={index}>{policy}</span>)}</span></label>}
-      <div className="travel-actions"><Button variant="outline" disabled={busy} onClick={() => setView(review.kind === 'cancel' ? 'itinerary' : 'detail')}>Back</Button>{expired ? <Button disabled={!canSubmit} onClick={() => void command(review.kind === 'cancel' ? { action: 'cancel_prepare', bookingId: review.bookingId } : { action: 'prepare' })}>Refresh review</Button> : <Button disabled={!canSubmit || (policies.length > 0 && !acceptedPolicies)} onClick={() => void command({ action: review.kind === 'cancel' ? 'cancel' : 'book', confirmationId: review.confirmationId, acceptedPolicies })}>{review.kind === 'cancel' ? 'Confirm test cancellation' : 'Confirm test booking'}</Button>}</div>
+    {view === 'detail' && snapshot?.selected && <div className="travel-details"><Button variant="ghost" size="sm" onClick={() => setView('results')}><ArrowLeft size={14} /> Options</Button><TravelQuote quote={snapshot.selected} /><p className="travel-price">{money(snapshot.selected.total)} <span>total</span></p><p className="travel-hint">We’ll refresh the price and terms before you confirm.</p><Button disabled={!canSubmit} onClick={() => void command({ action: 'prepare' })}>Review test booking <ArrowRight size={16} /></Button></div>}
+    {view === 'review' && review && <div className="travel-review">
+      <TravelQuote quote={review.quote} cancellation={review.kind === 'cancel'} />
+      {policies.length > 0 && <label className="travel-check">
+        <input type="checkbox" checked={acceptedPolicies} onChange={e => setAcceptedPolicies(e.target.checked)} />
+        <span>I accept the provider’s privacy policy.
+          {policies.map((policy, index) => <span className="travel-policy" key={index}>{policy}</span>)}
+        </span>
+      </label>}
+      {expired && <p className="travel-hint">This review expired. Request a fresh review before confirming.</p>}
+      <div className="travel-total">
+        {review.kind === 'cancel' && !review.refund ? <p>Refund amount unavailable</p> :
+          <div>{review.kind === 'cancel' ? 'Test refund' : 'Total'}
+            <strong>{money(review.refund ?? review.quote.total)} <small>{(review.refund ?? review.quote.total).currency}</small></strong>
+          </div>}
+        {expired ? <Button disabled={!canSubmit} onClick={() => void command(review.kind === 'cancel'
+          ? { action: 'cancel_prepare', bookingId: review.bookingId } : { action: 'prepare' })}>Refresh review</Button>
+        : <Button disabled={!canSubmit || (policies.length > 0 && !acceptedPolicies)}
+          onClick={() => void command({ action: review.kind === 'cancel' ? 'cancel' : 'book', confirmationId: review.confirmationId, acceptedPolicies })}>
+          {review.kind === 'cancel' ? 'Confirm test cancellation' : 'Confirm test booking'}
+        </Button>}
+      </div>
     </div>}
-    {view === 'itinerary' && <div className="travel-itinerary"><div className="travel-section-heading"><h2>Your test trip</h2><p>Each reservation has its own outcome. Resetting this screen does not cancel bookings.</p></div>
+    {view === 'itinerary' && <div className="travel-itinerary"><div className="travel-section-heading"><h2>Your trip</h2><p>{snapshot?.bookings.length ?? 0} test booking{snapshot?.bookings.length === 1 ? '' : 's'}</p></div>
       {snapshot?.operations.filter(op => op.status !== 'completed').map(op => <div key={op.id} className="travel-operation" data-status={op.status} role="status"><Clock3 size={17} /><div><strong>{op.status === 'reconciling' ? 'Checking booking result' : op.status === 'failed' ? 'Request failed' : 'Booking in progress'}</strong><p>{op.message || (op.status === 'reconciling' ? 'The provider outcome is uncertain. Do not submit another booking.' : 'The server is processing your request. You can keep talking.')}</p></div></div>)}
-      {!snapshot?.bookings.length && !snapshot?.operations.length && <p className="travel-empty">Your flight, stay and car receipts will appear here.</p>}
-      {snapshot?.bookings.map(booking => <article key={booking.id} className="travel-booking"><div className="travel-receipt-top"><span className="travel-eyebrow">{booking.category}</span><span className="travel-booking-status"><Check size={14} />{booking.status}</span></div><h3>{booking.title}</h3><p className="travel-price">{money(booking.total)}</p><dl><dt>Test reference</dt><dd>{booking.reference}</dd></dl><details><summary>Booking details</summary><ul>{booking.details.map((detail, index) => <li key={index}>{detail}</li>)}</ul></details>{booking.status === 'confirmed' && <Button variant="outline" size="sm" disabled={!canSubmit} onClick={() => void command({ action: 'cancel_prepare', bookingId: booking.id })}>Review cancellation</Button>}</article>)}
-      {session && <div className="travel-reset"><Button variant="outline" disabled={busy || openOperations.length > 0} onClick={() => void command({ action: 'reset' })}>End and reset demo</Button>{openOperations.length > 0 && <p>Reset becomes available once pending bookings are resolved.</p>}</div>}
+      {!snapshot?.bookings.length && !snapshot?.operations.length && <p className="travel-empty">Your flight and rental receipts will appear here.</p>}
+      {snapshot?.bookings.map(booking => <Receipt key={booking.id} booking={booking}>
+        {active && booking.status === 'confirmed' &&
+          <Button variant="outline" size="sm" disabled={!canSubmit}
+            onClick={() => void command({ action: 'cancel_prepare', bookingId: booking.id })}>Review cancellation</Button>}
+      </Receipt>)}
+      {session && <div className="travel-reset"><Button variant="outline" disabled={busy || openOperations.length > 0} onClick={() => void command({ action: 'reset' })}>{active ? 'End and reset demo' : 'Reset demo'}</Button><p>Resetting does not cancel bookings.</p>{openOperations.length > 0 && <p>Reset becomes available once pending bookings are resolved.</p>}</div>}
     </div>}
+    <div className="travel-topline">
+      <SandboxNote />
+      {view === 'review' && review && <Button size="sm" variant="ghost" disabled={busy}
+        onClick={() => setView(review.kind === 'cancel' ? 'itinerary' : 'detail')} aria-label="Back to details"><ArrowLeft size={14} /> Back</Button>}
+      {session && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void refresh()} aria-label="Refresh trip"><RefreshCw size={14} /> Refresh</Button>}
+    </div>
   </section>;
 }

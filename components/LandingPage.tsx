@@ -2,12 +2,11 @@
 
 import { type ReactNode } from 'react';
 import { EMPTY_INSPECTION, type InspectionSnapshot } from '@/lib/inspection';
-import type { AgentSignalSnapshot } from '@/lib/agent-signal';
 import { FeedbackDrawer, PostCallFeedback } from './DemoFeedback';
 import { ScenarioIdentity } from './ScenarioIdentity';
 import { Dialog } from './ui/dialog';
 import { ScenarioFaq } from './ScenarioFaq';
-import { ConversationWorkspace } from './ConversationWorkspace';
+import type { SearchCategory } from './TravelRequests';
 import { QuickstartPreCallCard } from './QuickstartPreCallCard';
 import { ScenarioInspector } from './ScenarioInspector';
 import { DeveloperGuide } from './DeveloperGuide';
@@ -113,8 +112,10 @@ export default function LandingPage() {
     catch { /* Storage may be unavailable; the current-page session still works. */ }
   }, []);
 
-  const handleStartConversation = async () => {
+  const [initialCategory, setInitialCategory] = useState<SearchCategory>();
+  const handleStartConversation = async (category?: SearchCategory) => {
     if (isLoading || showConversation) return;
+    setInitialCategory(category ?? (error ? initialCategory : undefined));
     setEndedByTimeout(false);
     setSessionTimeRemaining(SESSION_LIMIT_MS / 1000);
     setIsLoading(true);
@@ -141,7 +142,7 @@ export default function LandingPage() {
 
       if (!agoraResponse.ok) {
         throw new Error(
-          `Failed to generate Agora token: ${JSON.stringify(responseData)}`,
+          'Could not start the travel assistant. Please try again.',
         );
       }
 
@@ -306,7 +307,7 @@ export default function LandingPage() {
     };
   }, [showConversation, agoraData, handleEndConversation]);
 
-  const travelWorkspace = <TravelWorkspace session={travelSession} active={showConversation} liveUpdates={travelLiveUpdates}
+  const travelWorkspace = <TravelWorkspace initialCategory={initialCategory} session={travelSession} active={showConversation} liveUpdates={travelLiveUpdates}
     rtmClient={rtmClient} channel={agoraData?.channel} agentUid={agoraData?.agentUid} onReset={async () => {
       const stopped = await handleEndConversation();
       if (stopped) {
@@ -317,7 +318,7 @@ export default function LandingPage() {
     }} />;
 
   return (
-    <ScenarioShell ui={ui} active={showConversation} loading={isLoading} error={error} disabled={false} onStart={handleStartConversation} endedByTimeout={endedByTimeout} workspace={travelWorkspace}
+    <ScenarioShell ui={ui} active={showConversation} loading={isLoading} error={error} disabled={false} onStart={handleStartConversation} endedByTimeout={endedByTimeout} workspace={travelSession ? travelWorkspace : null}
       onBuild={openBuild} buildOpen={buildOpen} onBuildOpenChange={setBuildOpen} onCloseBuildAutoFocus={restoreBuildFocus}
     >
       {travelUnavailableReason && <p className="travel-error" role="status">{travelUnavailableReason}</p>}
@@ -326,7 +327,7 @@ export default function LandingPage() {
       {showConversation && agoraData && rtmClient && <Suspense fallback={<LoadingSkeleton />}><ErrorBoundary><AgoraProvider>
         <ConversationComponent agoraData={agoraData} rtmClient={rtmClient} onTokenWillExpire={handleTokenWillExpire} onEndConversation={async () => { await handleEndConversation(); }}
           onBuild={openBuild} workspace={travelWorkspace}
-          onActivityChange={ui.setActivity} onInspectionChange={ui.setInspection} ending={ending} sessionTimeRemaining={sessionTimeRemaining}
+          onInspectionChange={ui.setInspection} ending={ending} sessionTimeRemaining={sessionTimeRemaining}
           startupError={agentJoinError ? "The assistant could not connect. End this session and try again." : undefined} />
       </AgoraProvider></ErrorBoundary></Suspense>}
     </ScenarioShell>
@@ -335,19 +336,16 @@ export default function LandingPage() {
 
 
 function useScenarioUi() {
-  const [activity, setActivity] = useState<AgentSignalSnapshot>({ state: 'idle', micEnabled: false });
   const [inspection, setInspection] = useState<InspectionSnapshot>(EMPTY_INSPECTION);
   const [outcome, setOutcome] = useState('');
   const start = useCallback(() => {
-    setActivity({ state: 'connecting', micEnabled: false });
     setInspection({ ...EMPTY_INSPECTION, lifecycle: 'starting', startedAt: Date.now() });
     setOutcome('');
   }, []);
   const end = useCallback(() => {
-    setActivity({ state: 'ended', micEnabled: false });
     setInspection(previous => ({ ...previous, lifecycle: 'ended', endedAt: Date.now(), agentState: 'ended', microphoneState: null, transport: 'DISCONNECTED' }));
   }, []);
-  return { activity, setActivity, inspection, setInspection, outcome, setOutcome, start, end };
+  return { inspection, setInspection, outcome, setOutcome, start, end };
 }
 
 type ScenarioUi = ReturnType<typeof useScenarioUi>;
@@ -358,7 +356,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
   loading: boolean;
   error: string | null;
   disabled?: boolean;
-  onStart: () => void;
+  onStart: (category?: SearchCategory) => void;
   onBuild: React.MouseEventHandler<HTMLButtonElement>;
   buildOpen: boolean;
   onBuildOpenChange: (open: boolean) => void;
@@ -371,9 +369,6 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
   const scenario = getScenarioPresentation();
   const [feedbackPlacement, setFeedbackPlacement] = useState<'pre_call' | 'header' | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
-  const activity: AgentSignalSnapshot = !active && error
-    ? { state: 'error', micEnabled: false }
-    : loading ? { state: 'connecting', micEnabled: false } : ui.activity;
   const inspection: InspectionSnapshot = !active && error
     ? { ...ui.inspection, lifecycle: 'error', agentState: 'error', events: [...ui.inspection.events, { id: 'session-error', time: ui.inspection.startedAt ?? 0, kind: 'error', label: 'Session needs attention', detail: error }] }
     : ui.inspection;
@@ -390,7 +385,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
       <Dialog open={feedbackPlacement !== null} onOpenChange={open => { if (!open) setFeedbackPlacement(null); }}>
         {feedbackPlacement ? <FeedbackDrawer placement={feedbackPlacement} hadSession={active || inspection.lifecycle === 'ended'} /> : null}
       </Dialog>
-      <ConversationWorkspace scenario={scenario} activity={activity} inspection={inspection}>
+      <main id="main-content" className="travel-main">
         {active ? children : inspection.lifecycle === 'ended' ? (
           <section className="demo-session demo-session-ended">
             <div className="demo-session-heading">
@@ -406,7 +401,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
             {workspace}
             <details className="travel-history"><summary>Review conversation</summary><ConversationPanel id="last-session-transcript" name={scenario.name} messages={inspection.messages} pending={false} voiceState="ended" className="demo-conversation" /></details>
             <div className="demo-ended-actions">
-              <Button variant="outline" disabled={disabled || loading} onClick={onStart}>Start again</Button>
+              <Button variant="outline" disabled={disabled || loading} onClick={() => onStart()}>Start again</Button>
               <Button onClick={onBuild}>Build Now</Button>
             </div>
             <PostCallFeedback />
@@ -414,7 +409,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
         ) : (
           <><QuickstartPreCallCard scenario={scenario} isLoading={loading} disabled={disabled} error={error} onStart={onStart} onBuild={onBuild} onRequestUseCase={() => setFeedbackPlacement('pre_call')} />{workspace}</>
         )}
-      </ConversationWorkspace>
+      </main>
       {business ? <section className="demo-business" aria-label={`${scenario.name} details`}>{business}</section> : null}
       <ScenarioInspector scenario={scenario} snapshot={inspection} outcome={ui.outcome} onOutcomeChange={ui.setOutcome} open={inspectorOpen} onOpenChange={setInspectorOpen} />
       <DeveloperGuide scenario={scenario} open={buildOpen} onOpenChange={onBuildOpenChange} onCloseAutoFocus={onCloseBuildAutoFocus} />

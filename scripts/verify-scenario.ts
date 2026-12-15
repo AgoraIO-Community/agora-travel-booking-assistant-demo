@@ -32,5 +32,5 @@ assert.equal(leapDemoDates[2], '2028-03-01');
 assert.equal(new Set(leapDemoDates).size, 29);
 assert.equal(getDemoDates('America/Chicago', new Date('2026-12-31T18:00:00Z'))[28], '2027-01-28');
 assert.equal(getScenarioKnowledge().testOnly, true);
-assert.deepEqual(getScenarioKnowledge().categories, ['flight', 'stay', 'car']);
+assert.deepEqual(getScenarioKnowledge().categories, ['flight', 'car']);
 console.log('Travel category metadata and local-date regressions passed.');
