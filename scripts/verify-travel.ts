@@ -107,6 +107,56 @@ async function main() {
   assert.equal((await third.store.read(third.id)).operations.length, 0);
   const queued = await car.execute(third.id, { ...book, acceptedPolicies: true });
   assert.equal(queued.state.operations.length, 1);
+  // A delayed tool call must never re-open the supplier consent step.
+  const completedCar = { ...receipt, id: 'car_receipt', category: 'car' as const };
+  const rentalProvider = {
+    ...provider,
+    search: async () => [carOption],
+    quote: async () => ({ ...carOption, quoteId: 'car_quote', privacyPolicies: ['Supplier policy'] }),
+    book: async () => completedCar,
+  };
+  const rental = new TravelService(third.store, rentalProvider);
+  const replayCommands = [select, { action: 'prepare' }];
+  for (const view of ['operation_pending', 'receipt']) {
+    if (view === 'receipt') await processSession(third.store, rentalProvider, third.id);
+    for (const command of replayCommands) {
+      const replay = await rental.execute(third.id, command, 'tool');
+      assert.equal(replay.state.view, view);
+      assert.equal(replay.state.review, undefined);
+      assert.equal(replay.state.operations.length, 1);
+      assert.equal(replay.state.bookings.length, view === 'receipt' ? 1 : 0);
+    }
+  }
+  const date = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+  await rental.execute(third.id, {
+    action: 'search', category: 'car', criteria: { startDate: date(14), endDate: date(18) },
+  });
+  const again = await rental.execute(third.id, select, 'tool');
+  assert.equal(again.state.view, 'review');
+  assert.notEqual(again.state.review!.confirmationId, book.confirmationId);
+  for (const command of replayCommands) {
+    const retry = await rental.execute(third.id, command, 'tool');
+    assert.equal(retry.state.review?.confirmationId, again.state.review!.confirmationId);
+  }
+
+  const trip = await setup();
+  const waiting = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const slow = new TravelService(trip.store, {
+    ...provider, quote: async () => {
+      started.resolve();
+      await waiting.promise;
+      return quote;
+    },
+  });
+  const late = slow.execute(trip.id, { action: 'prepare' }, 'browser');
+  await started.promise;
+  await trip.service.execute(trip.id, { action: 'book', confirmationId: trip.confirmationId });
+  await processSession(trip.store, provider, trip.id);
+  waiting.resolve();
+  await assert.rejects(late, { code: 'selection_changed' });
+  assert.equal((await trip.store.read(trip.id)).view, 'receipt');
+
   console.log('Travel consent, scoped auth, async worker, uncertainty, reset and redaction tests passed.');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

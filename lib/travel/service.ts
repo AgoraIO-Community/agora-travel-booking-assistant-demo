@@ -95,28 +95,38 @@ export class TravelService {
       }
       case 'select':
       case 'prepare': {
+        // Delayed voice callbacks can arrive after the user has already
+        // confirmed on screen. Only a new search can open another booking.
+        if (pending(state) || state.view === 'receipt' || state.review?.kind === 'cancel') break;
         let selected = state.selected;
+        const currentQuote = state.review;
+        if (role === 'tool' && currentQuote && Date.parse(currentQuote.expiresAt) > Date.now() &&
+            (body.action === 'prepare' || body.offerId === selected?.id)) break;
         if (body.action === 'select') {
           selected = await this.store.update(id, s => {
             requireOpen(s);
             const option = s.options.find(o => o.id === body.offerId);
-            if (!option || s.searchGeneration !== state.searchGeneration) throw new TravelError('option_missing', 'Choose an option from the current results.', 409);
+            if (!option || s.searchGeneration !== state.searchGeneration || s.review?.id !== state.review?.id) throw new TravelError('option_missing', 'Choose an option from the current results.', 409);
             requireAvailable(option.category);
             s.selected = option; s.review = undefined; s.view = 'details';
             return option;
           });
           // Rental policies only arrive with the fresh quote. Voice needs them before asking for consent.
           if (role !== 'tool' || selected.category !== 'car') {
-            agentMessage = 'An option was selected. Call prepare_travel_booking before asking for consent.';
+            agentMessage = 'Read get_travel_status. Only prepare a quote if this option is still selected and has no review or submitted booking.';
             break;
           }
         }
         if (!selected) throw new TravelError('selection_required', 'Select a result first.');
         requireAvailable(selected.category);
+        const expectedReviewId = body.action === 'select' ? undefined : state.review?.id;
         const quote = await this.provider.quote(selected);
         await this.store.update(id, s => {
           requireOpen(s);
-          if (s.selected?.id !== selected.id || s.searchGeneration !== state.searchGeneration) throw new TravelError('selection_changed', 'The selection changed; review it again.', 409);
+          if (s.selected?.id !== selected.id || s.searchGeneration !== state.searchGeneration ||
+              s.review?.id !== expectedReviewId || pending(s)) {
+            throw new TravelError('selection_changed', 'The selection changed. Check the current trip before continuing.', 409);
+          }
           s.review = { id: randomUUID(), confirmationId: randomUUID(), kind: 'book', quote, expiresAt: expiry(quote) }; s.view = 'review';
         });
         break;
@@ -135,9 +145,15 @@ export class TravelService {
           }
           if (pending(s)) throw new TravelError('operation_pending', 'Wait for the current booking result before another change.', 409);
           s.operations.push({ id: review.confirmationId, category: review.quote.category, kind, status: 'queued', quote: review.quote, cancellation: review.cancellation, booking: s.bookings.find(b => b.id === review.bookingId), bookingId: review.bookingId });
-          s.review = undefined; s.view = 'operation_pending';
+          // Consume the search atomically with the confirmation. The queued
+          // operation owns the quote, including all recovery data.
+          s.searchGeneration++;
+          s.options = [];
+          s.selected = undefined;
+          s.review = undefined;
+          s.view = 'operation_pending';
         });
-        agentMessage = 'Briefly say the request is processing. Wait for the operation update before checking its result.';
+        agentMessage = 'Read get_travel_status once. Report the current outcome briefly. If pending, wait for the update.';
         break;
       }
       case 'cancel_prepare': {

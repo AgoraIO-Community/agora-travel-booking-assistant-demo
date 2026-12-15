@@ -152,10 +152,13 @@ html.agent-ui-root .travel-shell .demo-header {
 .travel-speech { margin: 30px 20px 0; border-top: 1px solid var(--edge); min-height: min(255px,30vh); max-height: 40vh; overflow-y: auto; }
 .travel-captions { display: grid; gap: 18px; padding: 20px 0; }
 .travel-captions span { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; font-size: 12px; font-weight: 500; }
+.travel-long-reply summary { list-style: none; cursor: pointer; line-height: 1.5; overflow-wrap: anywhere; }
+.travel-long-reply summary span { margin: 5px 0; width: fit-content; }
+.travel-long-reply:not([open]) .travel-collapse, .travel-long-reply[open] .travel-expand { display: none; }
 .travel-captions p { overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.5; }
 .travel-captions [data-speaker=user] { color: #c3c9d3; }
 .travel-captions [data-speaker=agent] span { color: var(--blue); }
-.travel-captions [data-speaker=agent] p { font-size: 16px; }
+.travel-captions [data-speaker=agent] :is(p,summary) { font-size: 16px; }
 .travel-history .demo-conversation { height: min(34vh,340px); }
 .travel-history [data-slot=message-scroller-viewport] { height: 100%; overflow-y: auto; }
 .travel-shell .travel-speaker .demo-voice-dock { width: 100%; background: var(--panel); border: 0; border-top: 1px solid var(--edge); border-radius: 0 0 14px 14px; box-shadow: none; padding: 17px 8px; justify-content: center; }
@@ -220,7 +223,7 @@ html.agent-ui-root .travel-shell .demo-header {
   .travel-speech { min-height: 0; flex-shrink: 0; max-height: 35dvh; margin: 0; background: var(--panel); }
   .travel-captions { padding: 12px 18px 5px; }
   .travel-captions [data-speaker]:not(:last-child) { display: none; }
-  .travel-captions [data-speaker] p { font-size: 14px; }
+  .travel-captions [data-speaker=agent] :is(p,summary), .travel-captions [data-speaker=user] p { font-size: 14px; }
   .travel-shell .travel-speaker .demo-voice-dock { flex: none; padding: 12px 6px calc(16px + env(safe-area-inset-bottom)); border-radius: 0; border: none; }
   .travel-shell .demo-session-ended,.travel-main > .travel-workspace { padding: 16px; }
 }

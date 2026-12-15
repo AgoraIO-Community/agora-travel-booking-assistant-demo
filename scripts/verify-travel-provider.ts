@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { TravelQuote as QuoteCard } from '../components/TravelQuote';
-import { latestExchange } from '../lib/travel/captions';
+import { latestExchange, travelConversation } from '../lib/travel/captions';
 import assert from 'node:assert/strict';
 import { DuffelProvider, ProviderError, validateSearch } from '../lib/travel/provider';
 import type { TravelQuote } from '../lib/travel/types';
@@ -53,6 +53,23 @@ async function main() {
     { uid: '1', text: 'Travel operation op-1 has updated. Call get_travel_status once.' },
   ], '2');
   assert.deepEqual(captions.map(c => c.text), ['Which flight?', 'Try this one.']);
+
+  const agentText = (...parts: string[]) => latestExchange(
+    parts.map(text => ({ uid: '2', turn_id: 1, text })), '2',
+  )[0].text;
+  assert.equal(agentText('Your flight is', 'flight is confirmed.'), 'Your flight is confirmed.');
+  assert.equal(agentText('Your flight is', 'Your flight was booked.'), 'Your flight was booked.');
+  assert.equal(agentText('**Flight:** JFK to LAX- **Total:** $306.75 USD'), 'Flight: JFK to LAX · Total: $306.75 USD');
+  assert.equal(agentText('**Pickup:** 10:00- **Reference:** DTD-XFKIZM'), 'Pickup: 10:00 · Reference: DTD-XFKIZM');
+
+  const display = travelConversation([
+    { uid: '1', turn_id: 1, text: 'Check **MY** flight.' },
+    { uid: '2', turn_id: 1, text: '**Total:** $306.75 USD' },
+    { uid: '2', turn_id: 1, text: 'USD- **Reference:** J2SYK7Please check.' },
+  ], '2');
+  assert.deepEqual(display.transcript.map(t => t.text), ['Check **MY** flight.', 'Total: $306.75 USD · Reference: J2SYK7 Please check.']);
+  assert.deepEqual(display.captions.map(t => t.text), display.transcript.map(t => t.text));
+  assert.equal(agentText('**Bags:** 2. **Fare:** £101.34'), 'Bags: 2. Fare: £101.34');
 
   const provider = new DuffelProvider('duffel_test_fixture', sequence([{ offers: [offer, { ...offer, id: 'off_other', owner: { name: 'Other airline' } }] }, offer, offer, { ...offer, id: 'ord_test1', booking_reference: 'ABC123', metadata: { demo_operation: 'op1' }, offer_id: 'off_test1' }]));
   const options = await provider.search(input);

@@ -31,10 +31,10 @@ export function getScenarioTools(origin?: string, token?: string): LlmTool[] {
         additionalProperties: false,
       },
     }),
-    tool('select', 'select_travel_option', 'Select an exact result ID. Car selection returns a fresh booking review including supplier policies. For other categories call prepare_travel_booking next. Never ask for consent before receiving a review.', { offerId: string }),
-    tool('prepare', 'prepare_travel_booking', 'Refresh the quote and read back dates, terms, total and currency. When privacy policies are present, guide the traveler to check the box and click Confirm test booking on screen. Otherwise ask for explicit test-booking consent.', {}),
+    tool('select', 'select_travel_option', 'Select an exact current result only when the traveler chooses it. Never repeat a selection for a submitted booking. Car selection returns a fresh booking review including supplier policies. For other categories call prepare_travel_booking next. Never ask for consent before receiving a review.', { offerId: string }),
+    tool('prepare', 'prepare_travel_booking', 'Prepare a missing or expired quote for the current selection. Briefly state dates, key terms, total and currency. When privacy policies are present, guide the traveler to check the box and click Confirm test booking on screen. Otherwise ask for explicit test-booking consent.', {}),
     tool('book', 'confirm_travel_booking', 'Queue a reviewed test booking only after explicit consent to the current terms. Never call for a quote with privacy policies. The traveler submits those bookings on screen. Pending means processing.', { confirmationId: string }),
-    tool('status', 'get_travel_status', 'Read current selections, review, receipts and operation status. Use once per screen update or explicit status request. Speak the result in the same turn. Only report success for a completed operation with a provider reference.', {}),
+    tool('status', 'get_travel_status', 'Read current selections, review, receipts and operation status. Use once per screen update or explicit status request. Speak one short sentence about the outcome. Leave details on screen. Only report success for a completed operation with a provider reference.', {}),
     tool('cancel_prepare', 'prepare_travel_cancellation', 'Retrieve owned booking and show cancellation terms; does not cancel. Ask for separate explicit consent.', { bookingId: string }),
     tool('cancel', 'confirm_travel_cancellation', 'Queue cancellation only after explicit consent to the current cancellation review.', { confirmationId: string }),
   ];

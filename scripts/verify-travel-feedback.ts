@@ -49,7 +49,12 @@ async function main() {
         'search_travel', 'select_travel_option', 'prepare_travel_booking', 'confirm_travel_booking',
         'get_travel_status', 'prepare_travel_cancellation', 'confirm_travel_cancellation',
       ]);
-      assert.match(JSON.stringify(p.llm.system_messages), /Authenticated travel tools are enabled/);
+      const instructions = JSON.stringify(p.llm.system_messages);
+      assert.match(instructions, /Authenticated travel tools are enabled/);
+      assert.match(instructions, /Do not read tables/);
+      assert.match(instructions, /plain text/i);
+      assert.match(instructions, /no markdown/i);
+      assert.match(instructions, /one or two short sentences/);
       assert.doesNotMatch(JSON.stringify(p.llm.system_messages), /Travel tools are unavailable/);
       for (const t of tools) {
         assert.equal(t.server.url, 'https://tools.example.test/api/travel-tools');

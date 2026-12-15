@@ -21,7 +21,7 @@ import {
   type UserTranscription,
   type AgentTranscription,
 } from 'agora-agent-client-toolkit';
-import { latestExchange, isTravelUpdate } from '@/lib/travel/captions';
+import { travelConversation } from '@/lib/travel/captions';
 import { Timer } from 'lucide-react';
 import { VoiceDock } from './agent-ui/voice-dock';
 import type { VoiceState } from './status';
@@ -483,11 +483,11 @@ export default function ConversationComponent({
   // The toolkit uses uid="0" for local user speech — remap to actual RTC UID
   // so the transcript panel renders user messages on the correct side.
   // Also normalize punctuation spacing for display when upstream text arrives compacted.
-  const transcript = useMemo(() => {
-    return normalizeTranscript(rawTranscript, String(client.uid)).filter(item =>
-      (String(item.uid) === agentUID || String(item.uid) === String(client.uid) || String(item.uid) === agoraData.uid) &&
-      !(typeof item.text === 'string' && isTravelUpdate(item.text)),
+  const { transcript, captions } = useMemo(() => {
+    const lines = normalizeTranscript(rawTranscript, String(client.uid)).filter(item =>
+      String(item.uid) === agentUID || String(item.uid) === String(client.uid) || String(item.uid) === agoraData.uid,
     );
+    return travelConversation(lines, agentUID);
   }, [rawTranscript, client.uid, agentUID, agoraData.uid]);
 
   // Completed (END + INTERRUPTED) messages shown as history.
@@ -684,7 +684,7 @@ export default function ConversationComponent({
     <QuickstartConversationLayout
       workspace={workspace}
       historyOpen={conversationOpen}
-      captions={latestExchange(transcript, agentUID)}
+      captions={captions}
       activity={{
         state: signalState,
         micEnabled: microphoneState === 'on',

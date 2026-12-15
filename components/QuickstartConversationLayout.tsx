@@ -34,7 +34,20 @@ function VoiceWave({ activity }: { activity: AgentSignalSnapshot }) {
   </div>;
 }
 
-type Caption = { role: 'user' | 'agent'; text: string };
+type Caption = { role: 'user' | 'agent'; text: string; turn?: string | number };
+
+// Keep the first sentence visible if the assistant returns a full itinerary.
+// The traveler can expand it inline or read the complete conversation.
+function AssistantReply({ text }: { text: string }) {
+  if (text.length <= 240) return <p>{text}</p>;
+  const sentence = text.match(/^.{20,180}?[.!?](?=\s)/)?.[0];
+  const cutoff = sentence?.length || text.lastIndexOf(' ', 180);
+  if (cutoff < 1) return <p>{text}</p>;
+  return <details className="travel-long-reply">
+    <summary>{text.slice(0, cutoff)}<span className="travel-expand">Show more</span><span className="travel-collapse">Show less</span></summary>
+    <p>{text.slice(cutoff).trimStart()}</p>
+  </details>;
+}
 
 export function QuickstartConversationLayout({
   workspace, statusPanel, transcriptPanel, controls, audio, feedback, activity, captions, historyOpen,
@@ -58,10 +71,10 @@ export function QuickstartConversationLayout({
         {feedback && <div className="travel-feedback">{feedback}</div>}
         <div className="travel-speech">
           {!historyOpen && <div className="travel-captions" aria-live="polite">
-            {captions.map(({role, text}, index) => (
-              <div data-speaker={role} key={index}>
+            {captions.map(({role, text, turn}, index) => (
+              <div data-speaker={role} key={role + (turn ?? index)}>
                 <span>{role === 'user' ? 'You' : <><AudioLines size={16} /> Assistant</>}</span>
-                <p>{text}</p>
+                {role === 'agent' ? <AssistantReply text={text} /> : <p>{text}</p>}
               </div>
             ))}
           </div>}
