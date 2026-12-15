@@ -18,7 +18,8 @@
   box-shadow: none;
   font-weight: 600;
 }
-.travel-shell .ag-button-primary { min-height: 45px; padding: 0 20px; font-size: 15px; }
+.travel-shell .ag-button-primary,
+.travel-shell .demo-ended-actions .ag-button { min-height: 45px; padding: 0 20px; font-size: 15px; }
 .travel-shell .ag-button-primary:disabled { color: #b7bdc6; background: #383c43; opacity: 1; }
 .travel-shell .ag-button-outline { border: 1px solid #ffffff2d; background: #ffffff03; border-radius: 7px; }
 .travel-shell .ag-button:not(:disabled):hover, #travel-build-slot button:hover { filter: brightness(1.16); }
