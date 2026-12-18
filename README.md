@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
-A voice-and-click trip workspace for **Flights + Cars** using Duffel test APIs. No real ticket, hotel room, rental or charge is created. This branch adds provider adapters and Redis-backed booking recovery; actual account access and voice acceptance must be verified before deployment.
+A voice-and-click trip workspace for **Flights + Cars** using Duffel test APIs. No real ticket, hotel room, rental or charge is created. Redis tracks pending operations for recovery. Check that your Duffel account has access to each category before deployment.
 
 ## What you can do
 
@@ -12,12 +12,14 @@ The tool returns pending promptly. Next.js calls Duffel after sending the respon
 
 ## Run locally
 
+From a parent directory, sign in with the Agora CLI and run `agora init my-app --recipe agora-travel-booking-assistant-demo`, then `cd my-app`. Use `--project <project-id>` to select an existing project. Keep the generated `.env.local` and complete the configuration below.
+
 Use Node.js 24 and pnpm 9.15.9. Preserve existing `.env.local` credentials.
 
 ```bash
 pnpm install --frozen-lockfile
 # Only when .env.local does not already exist:
-cp env.local.example .env.local
+cp -n env.local.example .env.local
 pnpm run setup:secrets
 ```
 
@@ -86,3 +88,7 @@ RTM triggers state refreshes. Reconnect, page focus and the Refresh button recov
 Set `TRAVEL_DIAGNOSTICS=true` temporarily to see the configured tool names/origin and redacted callback stages in server logs. The browser console records `context_send` and `context_transport_accepted` with the trip revision, not the message text. Transport acceptance does not prove the model read it: look for a subsequent tool `status` callback and matching result revision. No callback at all requires inspecting the Agora session/tool execution and public HTTPS tunnel; provider success from a browser request alone does not prove the voice callback path.
 
 `pnpm run verify:travel` now checks the actual SDK's configured start payload through an intercepted HTTP transport, action-aware route errors, category access gating and shared browser/tool state. For isolated Redis checks, run `REDIS_URL=redis://127.0.0.1:6379/1 TRAVEL_REDIS_TEST=true pnpm run test:travel:redis`. This creates/removes only its temporary records and tests concurrent claims and expired-worker recovery with a mocked provider. It does not prove Redis process durability or live voice execution.
+
+## Embedded preview
+
+Serve the parent page and demo over HTTPS. Delegate microphone access with `allow="microphone"` on the iframe and permit the demo origin in the parent Permissions Policy. Allow a user gesture before voice starts. End voice before closing the preview. Navigation also requests a best-effort agent stop. If microphone access is blocked, open the demo in a new tab. Browser storage may be partitioned by the embedding site.
