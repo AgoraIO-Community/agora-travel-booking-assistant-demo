@@ -21,6 +21,8 @@ cp env.local.example .env.local
 pnpm run setup:secrets
 ```
 
+The first local install records its start time in `.agora-demo-install-time`. pnpm writes it before dependency resolution. With `npm install`, the install script reads the npm process start time when available. Reinstalling preserves the original value.
+
 Configure the actual values privately using [env.local.example](env.local.example):
 
 | Variable | Purpose |
