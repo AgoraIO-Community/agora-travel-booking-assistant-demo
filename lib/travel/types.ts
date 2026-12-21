@@ -7,6 +7,9 @@ export type SearchInput = {
   origin?: string;
   destination?: string;
   adults?: 1 | 2;
+  children?: number;
+  pickupLocation?: string;
+  dropoffLocation?: string;
   pickupTime?: string;
   dropoffTime?: string;
 };

@@ -46,11 +46,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      OVERLAY_SHA: 6d5061960bcf99fb870ec2845b1e260147b50ef2
+      OVERLAY_SHA: 72f8c679b5db14d8e4f31d3de2144fb602dce1ce
       VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
       NEXT_PUBLIC_DEMO_ANALYTICS_ORIGIN: https://agora-travel-booking-assistant-demo.vercel.app
       NEXT_PUBLIC_DEMO_ANALYTICS_CONTENT_SLUG: agora-travel-booking-assistant-demo
+      NEXT_PUBLIC_RECIPE_URL: https://recipes.agora.io/recipes/agora-travel-booking-assistant-demo
     steps:
       - uses: actions/checkout@v4
         with:

@@ -39,6 +39,19 @@ async function main() {
   const token = createTravelToken('session', 'tool');
   const tools = getScenarioTools('https://tools.example.test', token);
   assert.equal(tools.length, 7);
+  const searchTool = tools.find(tool => tool.function.name === 'search_travel');
+  assert.ok(searchTool);
+  assert.match(String(searchTool.function.description), /children are unsupported/i);
+  assert.match(String(searchTool.function.description), /-24\.38, -128\.32/);
+  const searchCriteria = (searchTool.function.parameters as unknown as { properties: { criteria: { properties: Record<string, { description?: string }> } } }).properties.criteria;
+  assert.match(searchCriteria.properties.children.description ?? '', /unsupported/i);
+  assert.match(searchCriteria.properties.pickupLocation.description ?? '', /fixed Duffel sandbox/i);
+  const selectTool = tools.find(tool => tool.function.name === 'select_travel_option');
+  assert.ok(selectTool);
+  assert.deepEqual(selectTool.function.parameters.required, ['offerId', 'revision', 'searchGeneration']);
+  const prepareTool = tools.find(tool => tool.function.name === 'prepare_travel_booking');
+  assert.ok(prepareTool);
+  assert.deepEqual(prepareTool.function.parameters.required, ['revision', 'searchGeneration']);
   const bookTool = tools.find(tool => tool.function.name === 'confirm_travel_booking');
   assert.ok(bookTool);
   assert.deepEqual(bookTool.server?.body, { action: 'book', confirmationId: '{{args.confirmationId}}' });
@@ -46,6 +59,54 @@ async function main() {
   assert.ok(tools.every(tool => tool.server?.headers?.Authorization === 'Bearer ' + token));
   assert.deepEqual(verifyTravelToken(token), { id: 'session', role: 'tool' });
   assert.equal(verifyTravelToken(token.replace('.tool.', '.browser.')), null);
+
+  const date = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+  const childStore = new TestStore(); const childState = initialState('children'); await childStore.create(childState);
+  let childSearches = 0;
+  const childService = new TravelService(childStore, { ...provider, search: async () => { childSearches++; return [option]; } });
+  await assert.rejects(childService.execute(childState.id, {
+    action: 'search', category: 'flight', criteria: { startDate: date(14), origin: 'JFK', destination: 'LAX', adults: 2, children: 1 },
+  }, 'tool'), { code: 'children_unsupported' });
+  assert.equal(childSearches, 0, 'Children must be rejected before provider search');
+  const childSnapshot = snapshot(await childStore.read(childState.id));
+  assert.equal(childSnapshot.searchError?.code, 'children_unsupported');
+  assert.match(childSnapshot.searchError?.message ?? '', /does not support children/i);
+
+  const carStore = new TestStore(); const carState = initialState('car-location'); await carStore.create(carState);
+  let carSearches = 0;
+  const carLocationService = new TravelService(carStore, { ...provider, search: async () => { carSearches++; return []; } });
+  await assert.rejects(carLocationService.execute(carState.id, {
+    action: 'search', category: 'car', criteria: { startDate: date(14), endDate: date(18), pickupLocation: 'JFK' },
+  }, 'tool'), { code: 'car_test_location_only' });
+  assert.equal(carSearches, 0, 'Caller-selected car locations must never reach the provider');
+  const carLocationSnapshot = snapshot(await carStore.read(carState.id));
+  assert.equal(carLocationSnapshot.searchError?.code, 'car_test_location_only');
+  assert.match(carLocationSnapshot.searchError?.message ?? '', /-24\.38, -128\.32/);
+
+  const staleStore = new TestStore(); const staleState = initialState('stale'); await staleStore.create(staleState);
+  const oldOption = { ...option, id: 'off_old', title: 'Old result' };
+  const newOption = { ...option, id: 'off_new', title: 'Current result' };
+  let searchNumber = 0;
+  const staleService = new TravelService(staleStore, { ...provider, search: async () => [searchNumber++ === 0 ? oldOption : newOption] });
+  await staleService.execute(staleState.id, { action: 'search', category: 'flight', criteria: { startDate: date(14), origin: 'JFK', destination: 'LAX' } });
+  const oldSearch = await staleStore.read(staleState.id);
+  await staleService.execute(staleState.id, { action: 'select', offerId: oldOption.id });
+  const oldReview = await staleService.execute(staleState.id, { action: 'prepare' });
+  const oldConfirmationId = oldReview.state.review!.confirmationId;
+  await staleService.execute(staleState.id, { action: 'search', category: 'flight', criteria: { startDate: date(15), origin: 'JFK', destination: 'LAX' } });
+  await assert.rejects(staleService.execute(staleState.id, {
+    action: 'select', offerId: oldOption.id, revision: oldSearch.revision, searchGeneration: oldSearch.searchGeneration,
+  }, 'tool'), { code: 'stale_state' });
+  const currentSearch = await staleStore.read(staleState.id);
+  await assert.rejects(staleService.execute(staleState.id, {
+    action: 'select', offerId: oldOption.id, revision: currentSearch.revision, searchGeneration: currentSearch.searchGeneration,
+  }, 'tool'), { code: 'option_missing' });
+  await assert.rejects(staleService.execute(staleState.id, { action: 'book', confirmationId: oldConfirmationId }), { code: 'review_expired' });
+  const staleSnapshot = snapshot(await staleStore.read(staleState.id));
+  assert.equal(staleSnapshot.options[0].id, newOption.id);
+  assert.equal(staleSnapshot.selected, undefined);
+  assert.equal(staleSnapshot.searchGeneration, oldSearch.searchGeneration + 1);
+
   const { store, id, service, confirmationId } = await setup();
   assert.ok(!JSON.stringify(snapshot(await store.read(id))).includes('must-not-leak'));
   await assert.rejects(service.execute(id, { action: 'book', confirmationId: 'wrong' }));
@@ -94,7 +155,11 @@ async function main() {
   const select = { action: 'select', offerId: carOption.id };
   const details = await car.execute(third.id, select, 'browser');
   assert.equal(details.state.view, 'details');
-  const prepared = await car.execute(third.id, select, 'tool');
+  const currentBinding = async () => {
+    const current = await third.store.read(third.id);
+    return { revision: current.revision, searchGeneration: current.searchGeneration };
+  };
+  const prepared = await car.execute(third.id, { ...select, ...await currentBinding() }, 'tool');
   assert.equal(prepared.state.view, 'review');
   const status = await car.execute(third.id, { action: 'status' });
   for (const result of [prepared, status]) {
@@ -120,22 +185,21 @@ async function main() {
   for (const view of ['operation_pending', 'receipt']) {
     if (view === 'receipt') await processSession(third.store, rentalProvider, third.id);
     for (const command of replayCommands) {
-      const replay = await rental.execute(third.id, command, 'tool');
+      const replay = await rental.execute(third.id, { ...command, ...await currentBinding() }, 'tool');
       assert.equal(replay.state.view, view);
       assert.equal(replay.state.review, undefined);
       assert.equal(replay.state.operations.length, 1);
       assert.equal(replay.state.bookings.length, view === 'receipt' ? 1 : 0);
     }
   }
-  const date = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
   await rental.execute(third.id, {
     action: 'search', category: 'car', criteria: { startDate: date(14), endDate: date(18) },
   });
-  const again = await rental.execute(third.id, select, 'tool');
+  const again = await rental.execute(third.id, { ...select, ...await currentBinding() }, 'tool');
   assert.equal(again.state.view, 'review');
   assert.notEqual(again.state.review!.confirmationId, book.confirmationId);
   for (const command of replayCommands) {
-    const retry = await rental.execute(third.id, command, 'tool');
+    const retry = await rental.execute(third.id, { ...command, ...await currentBinding() }, 'tool');
     assert.equal(retry.state.review?.confirmationId, again.state.review!.confirmationId);
   }
 
