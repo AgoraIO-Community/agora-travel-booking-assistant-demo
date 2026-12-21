@@ -947,3 +947,7 @@ button:disabled {
     gap: 4px;
   }
 }
+
+html[data-recipe-embed] .demo-shell .demo-header {
+  display: none;
+}
