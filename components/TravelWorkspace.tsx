@@ -187,6 +187,7 @@ export function TravelWorkspace({ initialCategory, session, active, liveUpdates,
     }
   };
 
+  const currentBinding = () => ({ revision: snapshot?.revision, searchGeneration: snapshot?.searchGeneration });
   const search = (event: FormEvent) => {
     event.preventDefault();
     void command({ action: 'search', category, criteria: {
@@ -230,7 +231,7 @@ export function TravelWorkspace({ initialCategory, session, active, liveUpdates,
       void sendContext(retryMessage, session).then(() => { setRetryMessage(''); setError(''); }).catch(() => setError('The agent still did not receive the update. You can ask for your trip status aloud.'));
     }}>Retry agent update</Button>}</div>}
     {view === 'search' && <form onSubmit={search} className="travel-search"><fieldset disabled={!enabled || busy} className="travel-search-fields">
-      <div className="travel-section-heading"><h2>{category === 'flight' ? 'Where would you like to fly?' : 'Find your test rental'}</h2><p>{category === 'flight' ? 'Compare flights for seeded fictional adult travelers.' : 'This guided sandbox uses Duffel’s special test location, not inventory at your flight destination.'}</p></div>
+      <div className="travel-section-heading"><h2>{category === 'flight' ? 'Where would you like to fly?' : 'Find your test rental'}</h2><p>{category === 'flight' ? 'Compare flights for seeded fictional adult travelers.' : 'This sandbox always uses Duffel Test Drive’s special location at -24.38, -128.32, not a city or airport.'}</p></div>
       {category === 'flight' && <div className="travel-fields"><label>From airport<input value={origin} onChange={e => setOrigin(e.target.value)} required pattern="[A-Za-z]{3}" maxLength={3} placeholder="JFK" /></label><label>To airport<input value={destination} onChange={e => setDestination(e.target.value)} required pattern="[A-Za-z]{3}" maxLength={3} placeholder="LAX" /></label></div>}
       {category === 'flight' && <label className="travel-check"><input type="checkbox" checked={roundTrip} onChange={e => setRoundTrip(e.target.checked)} /> Round trip</label>}
       <div className="travel-fields"><label>{category === 'flight' ? 'Departure' : 'Pickup date'}<input type="date" value={startDate} min={today} onChange={e => setStartDate(e.target.value)} required /></label>
@@ -240,10 +241,10 @@ export function TravelWorkspace({ initialCategory, session, active, liveUpdates,
       {category === 'car' && <p className="travel-hint">Seeded adult driver · pay-at-counter test rates · no card details</p>}
       <Button type="submit" disabled={!canSubmit || !!unavailable}>{busy ? 'Searching…' : `Search ${category === 'flight' ? 'flights' : 'cars'}`}<ArrowRight size={16} /></Button>
     </fieldset></form>}
-    {view === 'results' && <div className="travel-results"><div className="travel-section-heading"><Button variant="ghost" size="sm" onClick={() => setView('search')}><ArrowLeft size={14} /> Change search</Button><h2>{results.length ? 'Compare your options' : 'No options found'}</h2><p>{results.length ? 'Select an option to see details. Selection does not book.' : 'Try different dates or ask the assistant for another search.'}</p></div>
-      {results.map(option => <article key={option.id} className="travel-result"><div><h3>{option.title}</h3><p>{option.subtitle}</p><p className="travel-price">{money(option.total)} <span>total</span></p></div><Button variant="outline" disabled={!canSubmit} onClick={() => void command({ action: 'select', offerId: option.id })}>Details <ArrowRight size={14} /></Button></article>)}
+      {view === 'results' && <div className="travel-results"><div className="travel-section-heading"><Button variant="ghost" size="sm" onClick={() => setView('search')}><ArrowLeft size={14} /> Change search</Button><h2>{results.length ? 'Compare your options' : 'No options found'}</h2><p>{results.length ? 'Select an option to see details. Selection does not book.' : 'Try different dates or ask the assistant for another search.'}</p></div>
+      {results.map(option => <article key={option.id} className="travel-result"><div><h3>{option.title}</h3><p>{option.subtitle}</p><p className="travel-price">{money(option.total)} <span>total</span></p></div><Button variant="outline" disabled={!canSubmit} onClick={() => void command({ action: 'select', offerId: option.id, ...currentBinding() })}>Details <ArrowRight size={14} /></Button></article>)}
     </div>}
-    {view === 'detail' && snapshot?.selected && <div className="travel-details"><Button variant="ghost" size="sm" onClick={() => setView('results')}><ArrowLeft size={14} /> Options</Button><TravelQuote quote={snapshot.selected} /><p className="travel-price">{money(snapshot.selected.total)} <span>total</span></p><p className="travel-hint">We’ll refresh the price and terms before you confirm.</p><Button disabled={!canSubmit} onClick={() => void command({ action: 'prepare' })}>Review test booking <ArrowRight size={16} /></Button></div>}
+    {view === 'detail' && snapshot?.selected && <div className="travel-details"><Button variant="ghost" size="sm" onClick={() => setView('results')}><ArrowLeft size={14} /> Options</Button><TravelQuote quote={snapshot.selected} /><p className="travel-price">{money(snapshot.selected.total)} <span>total</span></p><p className="travel-hint">We’ll refresh the price and terms before you confirm.</p><Button disabled={!canSubmit} onClick={() => void command({ action: 'prepare', ...currentBinding() })}>Review test booking <ArrowRight size={16} /></Button></div>}
     {view === 'review' && review && <div className="travel-review">
       <TravelQuote quote={review.quote} cancellation={review.kind === 'cancel'} />
       {policies.length > 0 && <label className="travel-check">
@@ -259,7 +260,7 @@ export function TravelWorkspace({ initialCategory, session, active, liveUpdates,
             <strong>{money(review.refund ?? review.quote.total)} <small>{(review.refund ?? review.quote.total).currency}</small></strong>
           </div>}
         {expired ? <Button disabled={!canSubmit} onClick={() => void command(review.kind === 'cancel'
-          ? { action: 'cancel_prepare', bookingId: review.bookingId } : { action: 'prepare' })}>Refresh review</Button>
+          ? { action: 'cancel_prepare', bookingId: review.bookingId } : { action: 'prepare', ...currentBinding() })}>Refresh review</Button>
         : <Button disabled={!canSubmit || (policies.length > 0 && !acceptedPolicies)}
           onClick={() => void command({ action: review.kind === 'cancel' ? 'cancel' : 'book', confirmationId: review.confirmationId, acceptedPolicies })}>
           {review.kind === 'cancel' ? 'Confirm test cancellation' : 'Confirm test booking'}

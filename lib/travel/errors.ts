@@ -15,5 +15,5 @@ export function travelFailure(error: unknown, action?: string) {
   const mutation = action === 'book' || action === 'cancel';
   return { code: 'service_unavailable', status: 503, message: mutation
     ? 'Travel service unavailable. Check the existing operation before retrying this change.'
-    : 'Travel service unavailable. Refresh your trip or try again later.' };
+    : 'Travel service unavailable. Refresh your trip or try again later. No booking was submitted.' };
 }

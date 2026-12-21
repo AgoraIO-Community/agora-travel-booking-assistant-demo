@@ -65,6 +65,11 @@ async function main() {
       assert.equal(criteria.type, 'object');
       for (const key of ['startDate', 'endDate']) assert.match(criteria.properties[key].description, /YYYY-MM-DD/);
       for (const key of ['pickupTime', 'dropoffTime']) assert.match(criteria.properties[key].description, /HH:mm/);
+      assert.match(criteria.properties.children.description, /unsupported/i);
+      assert.match(criteria.properties.pickupLocation.description, /-24\.38, -128\.32/);
+      const select = tools.find((t: { function: { name: string } }) => t.function.name === 'select_travel_option');
+      assert.ok(select);
+      assert.deepEqual(select.function.parameters.required, ['offerId', 'revision', 'searchGeneration']);
       joins++;
       return Response.json({ agent_id: 'configured-test-agent', state: 'RUNNING' });
     };
@@ -80,7 +85,9 @@ async function main() {
 
     // Exercise real HTTP handler error normalization with provider failure injected at our adapter boundary.
     const { handle } = await import('../lib/travel/http');
-    const search = (category = 'stay', role: 'browser' | 'tool' = 'browser', criteria: Record<string, unknown> = { startDate, endDate, origin: 'JFK', destination: 'LAX' }) => {
+    const search = (category = 'stay', role: 'browser' | 'tool' = 'browser', criteria: Record<string, unknown> = category === 'flight'
+      ? { startDate, endDate, origin: 'JFK', destination: 'LAX' }
+      : { startDate, endDate }) => {
       const token = role === 'tool' ? createTravelToken(browserAuth.id, 'tool') : started.travelSession;
       const path = role === 'tool' ? '/api/travel-tools' : '/api/travel';
       return handle(new NextRequest('http://localhost' + path, {
@@ -99,6 +106,8 @@ async function main() {
     assert.equal(denied.status, 403);
     const failure = await denied.json();
     assert.equal(failure.code, 'provider_access_required');
+    assert.match(failure.message, /Car search is not available with this Duffel test account/);
+    assert.match(failure.message, /Cars access/);
     assert.match(failure.message, /No booking was submitted/);
     assert.doesNotMatch(failure.message, /processing/);
     assert.equal(failure.state.view, 'search');
@@ -140,6 +149,7 @@ async function main() {
     const timeoutBody = await timedOut.json();
     assert.match(timeoutBody.message, /No booking was submitted/);
     assert.equal(timeoutBody.state.view, 'search');
+    assert.equal(timeoutBody.state.searchError.code, 'provider_unavailable');
     assert.equal(timeoutBody.state.unavailableCategories.car, undefined, 'Transient error must not disable a category');
     assert.match(travelFailure(new ProviderError('provider_outcome_unknown', 'Lost response', true), 'book').message, /uncertain/);
     assert.doesNotMatch(travelFailure(new Error('secret-provider-payload'), 'search').message, /secret|processing/);

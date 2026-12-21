@@ -3,6 +3,6 @@ export const SCENARIO_KNOWLEDGE = {
   timeZone: 'America/New_York',
   testOnly: true,
   categories: ['flight', 'car'],
-  testLocationDisclosure: 'Rental cars use Duffel special test locations, not real destination inventory.',
+  testLocationDisclosure: 'Rental cars always use Duffel Test Drive\'s special sandbox location at coordinates -24.38, -128.32, not real destination inventory.',
 } as const;
 export function getScenarioKnowledge() { return SCENARIO_KNOWLEDGE; }
