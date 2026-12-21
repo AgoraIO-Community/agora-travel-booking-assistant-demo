@@ -948,6 +948,7 @@ button:disabled {
   }
 }
 
+html[data-recipe-embed] [data-recipe-build],
 html[data-recipe-embed] .demo-shell .demo-header,
 html[data-recipe-embed] .demo-shell .hm-header,
 html[data-recipe-embed] .app-shell .app-header {

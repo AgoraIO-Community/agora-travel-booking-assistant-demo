@@ -425,7 +425,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
             <details className="travel-history"><summary>Review conversation</summary><ConversationPanel id="last-session-transcript" name={scenario.name} messages={inspection.messages} pending={false} voiceState="ended" className="demo-conversation" /></details>
             <div className="demo-ended-actions">
               <Button variant="outline" disabled={disabled || loading} onClick={() => onStart()}>Start again</Button>
-              <Button onClick={onBuild}>Build Now</Button>
+              <Button data-recipe-build="" onClick={onBuild}>Build Now</Button>
             </div>
             <PostCallFeedback />
           </section>

@@ -111,7 +111,7 @@ export function VoiceDock({
           </TooltipTrigger>
           <TooltipContent>{transcriptLabel}</TooltipContent>
         </Tooltip>
-        {buildSlot && createPortal(<Button variant="primary" onClick={onBuild}>Build Now</Button>, buildSlot)}
+        {buildSlot && createPortal(<Button variant="primary" data-recipe-build="" onClick={onBuild}>Build Now</Button>, buildSlot)}
       </div>
     </Surface>
   );
