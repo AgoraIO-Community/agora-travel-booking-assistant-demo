@@ -2,6 +2,8 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
+> 本演示使用 Agora Conversational AI v3（`agora-agents` 3.x，Platform API `https://agents.api.agora.io`）。v2 版本保留在 [`v2` 分支](https://github.com/AgoraIO-Community/agora-travel-booking-assistant-demo/tree/v2)。
+
 通过语音或点击，在同一个行程界面中搜索、比较并预订 **航班和租车**。酒店入口置灰，语音和点击均不接受新的酒店预订。使用 Duffel 测试 API，不产生真实机票、客房、车辆或费用。此分支包含集成代码；真实账户权限和语音端到端流程仍需单独验证。
 
 ## 功能与限制

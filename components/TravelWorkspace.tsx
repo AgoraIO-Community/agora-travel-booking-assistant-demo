@@ -152,7 +152,7 @@ export function TravelWorkspace({ initialCategory, session, active, liveUpdates,
     for (const op of snapshot.operations) {
       if (!['completed', 'failed'].includes(op.status) || notifiedOperations.current.has(op.id)) continue;
       notifiedOperations.current.add(op.id);
-      const message = `Travel operation ${op.id} has updated. Call get_travel_status once, then tell me the result for this operation now. Only report success if verified by the tool.`;
+      const message = `Travel operation ${op.id} has updated. Call getTravelStatus once, then tell me the result for this operation now. Only report success if verified by the tool.`;
       void sendContext(message, session).catch(() => {
         if (currentSession.current === session) { setRetryMessage(message); setError('Your trip updated, but the agent did not receive the update. Retry the update or ask for your trip status.'); }
       });

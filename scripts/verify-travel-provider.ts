@@ -47,11 +47,11 @@ async function main() {
   for (const text of ['12:00 AM', '12:00 PM', 'EDT', 'PDT']) assert.ok(card(summer).includes(text), text);
   const captions = latestExchange([
     { uid: '1', text: 'Which flight?' },
-    { uid: '1', text: 'Trip revision 12. Read get_travel_status' },
+    { uid: '1', text: 'Trip revision 12. Read getTravelStatus' },
     { uid: '2', turn_id: 2, text: 'Try' },
     { uid: '2', turn_id: 2, text: 'Try this' },
     { uid: '2', turn_id: 2, text: 'one.' },
-    { uid: '1', text: 'Travel operation op-1 has updated. Call get_travel_status once.' },
+    { uid: '1', text: 'Travel operation op-1 has updated. Call getTravelStatus once.' },
   ], '2');
   assert.deepEqual(captions.map(c => c.text), ['Which flight?', 'Try this one.']);
 

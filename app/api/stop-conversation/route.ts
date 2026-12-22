@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { AgoraClient, Area } from 'agora-agents';
+import { AgoraClient } from 'agora-agents';
 import { ConvoAITokenBuilder } from 'agora-token';
 import { TOKEN_LIFETIME_SECONDS } from '@/lib/agora';
 import { StopConversationRequest } from '@/types/conversation';
@@ -44,9 +44,8 @@ export async function POST(request: Request) {
       );
     }
 
-    // area: change to Area.EU or Area.AP for European or Asia-Pacific deployments.
+    // Stops the v3 session (POST /sessions/{id}:stop on https://agents.api.agora.io).
     const client = new AgoraClient({
-      area: Area.US,
       appId,
       appCertificate,
       authToken: ConvoAITokenBuilder.buildToken(

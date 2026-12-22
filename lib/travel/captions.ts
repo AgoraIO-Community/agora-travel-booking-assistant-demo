@@ -1,6 +1,6 @@
 // Screen actions use the text transport to notify the agent. They are not speech.
 export function isTravelUpdate(text: string) {
-  return /^(Trip revision \d+\. |Travel operation \S+ has updated\. Call get_travel_status )/.test(text.trim());
+  return /^(Trip revision \d+\. |Travel operation \S+ has updated\. Call getTravelStatus )/.test(text.trim());
 }
 
 type Line = { uid: string | number; turn_id?: string | number; text?: string };
