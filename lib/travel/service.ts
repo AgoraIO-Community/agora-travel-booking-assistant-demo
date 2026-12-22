@@ -1,15 +1,28 @@
-import { ProviderError } from './provider';
+import { DUFFEL_CAR_TEST_LOCATION_DESCRIPTION, ProviderError } from './provider';
 import { randomUUID } from 'node:crypto';
 import type { SearchInput, TravelProvider, TravelQuote } from './types';
 import { pending, snapshot, TravelError, type Review, type TravelState } from './state';
 import type { StateStore } from './store';
 import type { SessionRole } from './session';
+import { travelFailure } from './errors';
 
 const categories = ['flight', 'car'];
 function requireAvailable(category: string) {
   if (category === 'stay') throw new TravelError('category_disabled', 'Stays are currently unavailable. Try flights or rental cars. No booking was submitted.', 403);
 }
 function requireOpen(state: TravelState) { if (state.closed) throw new TravelError('session_closed', 'Start a new test session.', 409); }
+function staleState(action: 'select' | 'prepare') {
+  return new TravelError('stale_state', `The ${action} request came from an older trip state. Read get_travel_status and use only the current results. No quote or booking was created.`, 409);
+}
+function stateBinding(body: Record<string, unknown>, state: TravelState, role: SessionRole, action: 'select' | 'prepare') {
+  const revision = body.revision;
+  const searchGeneration = body.searchGeneration;
+  if (role === 'tool' && (!Number.isInteger(revision) || !Number.isInteger(searchGeneration))) {
+    throw new TravelError('state_required', `Read get_travel_status before ${action === 'select' ? 'selecting an option' : 'preparing a booking review'}, then send its revision and searchGeneration.`, 409);
+  }
+  if (revision !== undefined && revision !== state.revision || searchGeneration !== undefined && searchGeneration !== state.searchGeneration) throw staleState(action);
+  return { revision: role === 'tool' ? revision as number : state.revision, searchGeneration: role === 'tool' ? searchGeneration as number : state.searchGeneration };
+}
 function currentReview(state: TravelState, confirmationId: unknown, kind: Review['kind']) {
   const review = state.review;
   if (!review || review.kind !== kind || review.confirmationId !== confirmationId || Date.parse(review.expiresAt) <= Date.now()) throw new TravelError('review_expired', 'Review the current quote again before confirming.', 409);
@@ -38,7 +51,7 @@ function criteriaInput(body: Record<string, unknown>): SearchInput {
   const c = body.criteria;
   if (!c || typeof c !== 'object' || Array.isArray(c)) throw new TravelError('invalid_search', 'Provide dates and search criteria.');
   const data: Record<string, unknown> = { ...c };
-  const allowed = ['startDate', 'endDate', 'origin', 'destination', 'adults', 'pickupTime', 'dropoffTime'];
+  const allowed = ['startDate', 'endDate', 'origin', 'destination', 'adults', 'children', 'pickupLocation', 'dropoffLocation', 'pickupTime', 'dropoffTime'];
   if (Object.keys(data).some(k => !allowed.includes(k))) throw new TravelError('invalid_search', 'Unsupported search field.');
   if (body.category === 'car') normalizeCarTimes(data);
   const validDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
@@ -46,6 +59,15 @@ function criteriaInput(body: Record<string, unknown>): SearchInput {
   if (String(data.startDate) < new Date().toISOString().slice(0, 10) || (data.endDate && String(data.endDate) <= String(data.startDate))) throw new TravelError('invalid_dates', 'Choose future dates with the end after the start.');
   if (body.category !== 'flight' && !data.endDate) throw new TravelError('end_date_required', 'Choose an end date.');
   if (data.adults !== undefined && ![1, 2].includes(Number(data.adults))) throw new TravelError('invalid_travelers', 'This demo supports one or two fictional adults.');
+  const children = data.children === undefined ? 0 : Number(data.children);
+  if (!Number.isInteger(children) || children < 0) throw new TravelError('invalid_travelers', 'Children must be a non-negative whole number.');
+  if (children > 0) {
+    const label = body.category === 'car' ? 'car' : 'flight';
+    throw new TravelError('children_unsupported', `This demo supports one or two seeded fictional adults and does not support children. No ${label} search was run. Search with one or two adults only.`);
+  }
+  if (body.category === 'car' && ['origin', 'destination', 'pickupLocation', 'dropoffLocation'].some(key => typeof data[key] === 'string' && String(data[key]).trim())) {
+    throw new TravelError('car_test_location_only', `Rental cars are available only at ${DUFFEL_CAR_TEST_LOCATION_DESCRIPTION}, not a caller-selected airport, city or flight destination. No car search or booking was submitted.`);
+  }
   if (body.category === 'flight' && (!/^[A-Z]{3}$/.test(String(data.origin)) || !/^[A-Z]{3}$/.test(String(data.destination)) || data.origin === data.destination)) throw new TravelError('invalid_airports', 'Use different three-letter airport codes.');
   for (const field of ['pickupTime', 'dropoffTime']) if (data[field] !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(data[field]))) throw new TravelError('invalid_time', 'Use local HH:mm times.');
   return { ...data, adults: Number(data.adults || 1), category: body.category } as SearchInput;
@@ -61,7 +83,19 @@ export class TravelService {
       case 'status': break;
       case 'search': {
         requireAvailable(String(body.category));
-        const input = criteriaInput(body);
+        let input: SearchInput;
+        try { input = criteriaInput(body); }
+        catch (error) {
+          if (error instanceof TravelError && (error.code === 'children_unsupported' || error.code === 'car_test_location_only')) {
+            await this.store.update(id, s => {
+              requireOpen(s);
+              if (s.revision !== state.revision || s.searchGeneration !== state.searchGeneration) return;
+              s.category = body.category as TravelState['category']; s.searchGeneration++; s.options = []; s.selected = undefined; s.review = undefined; s.view = 'search';
+              s.searchError = { code: error.code, message: error.message };
+            });
+          }
+          throw error;
+        }
         const unavailable = state.unavailableCategories?.[input.category];
         if (unavailable) throw new TravelError('provider_access_required', unavailable, 403);
         const generation = await this.store.update(id, s => {
@@ -72,14 +106,15 @@ export class TravelService {
         try { options = await this.provider.search(input); }
         catch (error) {
           const denied = error instanceof ProviderError && error.code === 'provider_access_required';
-          const label = input.category === 'stay' ? 'Stay' : input.category === 'car' ? 'Car' : 'Flight';
+          const failure = travelFailure(error, 'search');
+          const label = input.category === 'car' ? 'Car' : 'Flight';
           const message = denied
-            ? `${label} search is not available with this Duffel account. Check its access before starting a new session. No booking was submitted.`
-            : 'The search did not complete. Try again or choose another category. No booking was submitted.';
+            ? `${label} search is not available with this Duffel test account. Check ${input.category === 'car' ? 'Cars' : 'Flights'} access before starting a new session. No booking was submitted.`
+            : failure.message;
           await this.store.update(id, s => {
             if (s.searchGeneration !== generation || s.closed) return;
             s.view = 'search';
-            s.searchError = { code: denied ? 'provider_access_required' : 'search_failed', message };
+            s.searchError = { code: failure.code, message };
             if (denied) s.unavailableCategories = { ...s.unavailableCategories, [input.category]: message };
           });
           if (denied) throw new TravelError('provider_access_required', message, 403);
@@ -95,18 +130,21 @@ export class TravelService {
       }
       case 'select':
       case 'prepare': {
+        const binding = stateBinding(body, state, role, body.action);
         // Delayed voice callbacks can arrive after the user has already
         // confirmed on screen. Only a new search can open another booking.
         if (pending(state) || state.view === 'receipt' || state.review?.kind === 'cancel') break;
         let selected = state.selected;
         const currentQuote = state.review;
         if (role === 'tool' && currentQuote && Date.parse(currentQuote.expiresAt) > Date.now() &&
-            (body.action === 'prepare' || body.offerId === selected?.id)) break;
+            (body.action === 'prepare' || (body.action === 'select' && body.offerId === selected?.id))) break;
         if (body.action === 'select') {
           selected = await this.store.update(id, s => {
             requireOpen(s);
+            if (s.revision !== binding.revision || s.searchGeneration !== binding.searchGeneration) throw staleState('select');
+            if (s.review?.id !== state.review?.id) throw new TravelError('selection_changed', 'The current review changed. Read get_travel_status before selecting again.', 409);
             const option = s.options.find(o => o.id === body.offerId);
-            if (!option || s.searchGeneration !== state.searchGeneration || s.review?.id !== state.review?.id) throw new TravelError('option_missing', 'Choose an option from the current results.', 409);
+            if (!option) throw new TravelError('option_missing', 'Choose an option from the current results. Older search results cannot be selected.', 409);
             requireAvailable(option.category);
             s.selected = option; s.review = undefined; s.view = 'details';
             return option;
@@ -120,12 +158,13 @@ export class TravelService {
         if (!selected) throw new TravelError('selection_required', 'Select a result first.');
         requireAvailable(selected.category);
         const expectedReviewId = body.action === 'select' ? undefined : state.review?.id;
+        const expectedRevisionAfterSelection = binding.revision + (body.action === 'select' ? 1 : 0);
         const quote = await this.provider.quote(selected);
         await this.store.update(id, s => {
           requireOpen(s);
-          if (s.selected?.id !== selected.id || s.searchGeneration !== state.searchGeneration ||
+          if (s.revision !== expectedRevisionAfterSelection || s.selected?.id !== selected.id || s.searchGeneration !== binding.searchGeneration ||
               s.review?.id !== expectedReviewId || pending(s)) {
-            throw new TravelError('selection_changed', 'The selection changed. Check the current trip before continuing.', 409);
+            throw new TravelError('selection_changed', 'The selection changed. Read get_travel_status and use the current trip before continuing.', 409);
           }
           s.review = { id: randomUUID(), confirmationId: randomUUID(), kind: 'book', quote, expiresAt: expiry(quote) }; s.view = 'review';
         });
@@ -183,7 +222,7 @@ export class TravelService {
         agentMessage = 'A fresh quote is ready on screen. Read get_travel_status, summarize its details and ask for explicit test-booking confirmation.';
       }
     }
-    if (agentMessage) agentMessage = `Trip revision ${current.revision}. ${agentMessage}`;
+    if (agentMessage) agentMessage = `Trip revision ${current.revision}. Search generation ${current.searchGeneration}. ${agentMessage}`;
     return { ok: true, state: current, agentMessage };
   }
 }

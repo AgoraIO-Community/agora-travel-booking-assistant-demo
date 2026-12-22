@@ -15,7 +15,7 @@ export type TravelState = {
 };
 export type PublicOption = Omit<TravelOption, 'providerData'>;
 export type PublicBooking = Omit<TravelBooking, 'providerData'>;
-export type TravelSnapshot = Omit<TravelState, 'channel' | 'options' | 'selected' | 'review' | 'bookings' | 'operations' | 'searchGeneration' | 'createdAt'> & {
+export type TravelSnapshot = Omit<TravelState, 'channel' | 'options' | 'selected' | 'review' | 'bookings' | 'operations' | 'createdAt'> & {
   options: PublicOption[]; selected?: PublicOption; bookings: PublicBooking[];
   review?: { id: string; confirmationId: string; kind: 'book' | 'cancel'; quote: PublicOption & { privacyPolicies?: string[] }; expiresAt: string; bookingId?: string; refund?: Money };
   operations: Pick<Operation, 'id' | 'category' | 'status' | 'message' | 'bookingId'>[];
@@ -31,7 +31,7 @@ function publicOption(option: TravelOption): PublicOption {
 export function snapshot(state: TravelState): TravelSnapshot {
   return {
     unavailableCategories: state.unavailableCategories, searchError: state.searchError,
-    id: state.id, revision: state.revision, category: state.category, closed: state.closed, view: state.view,
+    id: state.id, revision: state.revision, category: state.category, closed: state.closed, view: state.view, searchGeneration: state.searchGeneration,
     options: state.options.map(publicOption), selected: state.selected ? publicOption(state.selected) : undefined,
     review: state.review ? { id: state.review.id, confirmationId: state.review.confirmationId, kind: state.review.kind, quote: publicOption(state.review.quote), expiresAt: state.review.expiresAt, bookingId: state.review.bookingId, refund: state.review.cancellation?.refund } : undefined,
     bookings: state.bookings.map(({ providerData: _private, ...safe }) => safe),

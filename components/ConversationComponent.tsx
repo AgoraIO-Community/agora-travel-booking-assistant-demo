@@ -97,6 +97,13 @@ function isRtmSalStatusPayload(value: unknown): value is RtmSalStatusPayload {
   );
 }
 
+function formatAgentError(error: { type?: unknown; message?: unknown }) {
+  const type = typeof error.type === 'string' ? error.type.trim() : '';
+  const message = typeof error.message === 'string' ? error.message.trim() : '';
+  if (type || message) return [type, message].filter(Boolean).join(': ');
+  return 'Agent reported an unspecified error. Check the session diagnostics and tool callback logs.';
+}
+
 export default function ConversationComponent({
   agoraData,
   rtmClient,
@@ -354,7 +361,9 @@ export default function ConversationComponent({
             source: 'rtm',
             agentUserId,
             code: error.code,
-            message: error.message,
+            message: typeof error.message === 'string' && error.message.trim()
+              ? error.message
+              : 'RTM reported an unspecified message error. Check the session diagnostics.',
             timestamp: normalizeTimestampMs(error.timestamp),
           });
         });
@@ -384,7 +393,7 @@ export default function ConversationComponent({
             source: 'agent',
             agentUserId,
             code: error.code,
-            message: `${error.type}: ${error.message}`,
+            message: formatAgentError(error),
             timestamp: normalizeTimestampMs(error.timestamp),
           });
         });

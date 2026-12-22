@@ -29,6 +29,7 @@ async function main() {
   assert.throws(() => validateSearch({ ...input, startDate: '2027-02-30' }), /valid calendar/);
   assert.throws(() => validateSearch({ ...input, origin: 'JFK/..' }), /airport/);
   assert.throws(() => validateSearch({ ...input, adults: 3 as 1 }), /seeded adults/);
+  assert.throws(() => validateSearch({ ...input, children: 1 }), /does not support children/);
 
   const segment = {
     origin: { iata_code: 'JFK', time_zone: 'America/New_York' },
@@ -112,6 +113,9 @@ async function main() {
   const cars = new DuffelProvider('duffel_test_fixture', sequence([{ live_mode: false, rates: [carRate, { ...carRate, id: 'rae_card', payment_type: 'guarantee' }] }, carQuote, { ...carQuote, id: 'boo_test1', status: 'confirmed', reference: 'CAR1', live_mode: false }]));
   const carOptions = await cars.search({ category: 'car', startDate: future(20), endDate: future(22) });
   assert.equal(carOptions.length, 1);
+  const carSearch = calls.find(x => x.url.endsWith('/cars/search'))!;
+  assert.deepEqual(carSearch.data?.pickup_location, { radius: 2, geographic_coordinates: { latitude: -24.38, longitude: -128.32 } });
+  assert.deepEqual(carSearch.data?.dropoff_location, { radius: 2, geographic_coordinates: { latitude: -24.38, longitude: -128.32 } });
   const cq = await cars.quote(carOptions[0]);
   assert.deepEqual(cq.privacyPolicies, ['Privacy: Example disclosure']);
   assert.equal((await cars.book(cq, 'car1')).reference, 'CAR1');

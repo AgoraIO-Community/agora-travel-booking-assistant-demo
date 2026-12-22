@@ -20,7 +20,7 @@ Mutation requests allow 135 seconds. Timeout, network failure, unreadable mutati
 | Cancellation review | `POST /air/order_cancellations` |
 | Confirm cancellation | `POST /air/order_cancellations/{id}/actions/confirm` |
 
-Search permits one or two adult fixtures and only exposes Duffel Airways offers. Passenger IDs come from the refreshed offer. Instant orders use test balance payment with server-derived amount/currency. A pre-submit refresh rejects changed itinerary/price/terms. Confirmed flight orders must explicitly report `live_mode:false`.
+Search permits one or two adult fixtures and rejects children before reaching Duffel. It only exposes Duffel Airways offers. Passenger IDs come from the refreshed offer. Instant orders use test balance payment with server-derived amount/currency. A pre-submit refresh rejects changed itinerary/price/terms. Confirmed flight orders must explicitly report `live_mode:false`.
 
 Sources: [offer requests](https://duffel.com/docs/api/offer-requests), [offers](https://duffel.com/docs/api/offers), [orders](https://duffel.com/docs/api/orders), [cancellations](https://duffel.com/docs/api/order-cancellations), [response handling](https://duffel.com/docs/api/overview/response-handling).
 
@@ -52,7 +52,7 @@ Sources: [search](https://duffel.com/docs/api/v2/search/stays-search), [complete
 | Cancel | `POST /cars/bookings/{id}/actions/cancel` |
 | Reconcile | `GET /cars/bookings?limit=100` |
 
-Expose only Duffel Test Drive postpaid rates, which need no card. Seeded driver date of birth matches the age used in search. The API reference defines `driver` as an object; it takes precedence over the guide's array example. Quote privacy policies are returned separately in `privacyPolicies` and must receive independent user acceptance in the application before confirmation. Dates/times use supplier-local semantics.
+Expose only Duffel Test Drive postpaid rates at the fixed test coordinates `-24.38, -128.32`, which need no card. Caller-selected cities, airports and flight destinations are rejected. Seeded driver date of birth matches the age used in search. The API reference defines `driver` as an object; it takes precedence over the guide's array example. Quote privacy policies are returned separately in `privacyPolicies` and must receive independent user acceptance in the application before confirmation. Dates/times use supplier-local semantics.
 
 Sources: [search](https://duffel.com/docs/api/v2/cars-search), [quotes](https://duffel.com/docs/api/v2/cars-quotes), [bookings](https://duffel.com/docs/api/v2/cars-bookings), [test scenarios](https://duffel.com/docs/guides/testing-your-cars-integration-with-duffel-test-drive).
 

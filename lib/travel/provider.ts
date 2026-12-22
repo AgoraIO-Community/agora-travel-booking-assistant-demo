@@ -4,6 +4,8 @@ import type { Money, SearchInput, TravelBooking, TravelCancellation, TravelCateg
 /** The adapter never accepts a caller-controlled API origin or a live token. */
 const API = 'https://api.duffel.com';
 const TEST_LOCATION = { radius: 2, geographic_coordinates: { latitude: -24.38, longitude: -128.32 } };
+export const DUFFEL_CAR_TEST_LOCATION = '-24.38, -128.32';
+export const DUFFEL_CAR_TEST_LOCATION_DESCRIPTION = `Duffel Test Drive's special sandbox location (${DUFFEL_CAR_TEST_LOCATION})`;
 const TEST_LABEL = 'Duffel sandbox: no real ticket, room, rental or charge.';
 const PEOPLE = [
   { given_name: 'Alex', family_name: 'Example', born_on: '1990-01-01', gender: 'm', title: 'mr', email: 'alex@example.com', phone_number: '+12025550101' },
@@ -49,6 +51,8 @@ export function validateSearch(input: SearchInput): SearchInput {
   if (input.endDate && (date(input.endDate) <= start || date(input.endDate) - start > 30 * 86400000)) throw new ProviderError('invalid_dates', 'Return/check-out must be after departure and within 30 days.');
   if (input.category !== 'flight' && !input.endDate) throw new ProviderError('invalid_dates', 'An end date is required.');
   if (input.adults !== undefined && ![1, 2].includes(input.adults)) throw new ProviderError('invalid_travelers', 'This demo supports one or two seeded adults.');
+  if (input.children !== undefined && (!Number.isInteger(input.children) || input.children < 0)) throw new ProviderError('invalid_travelers', 'Children must be a non-negative whole number.');
+  if (input.children) throw new ProviderError('children_unsupported', 'This demo supports one or two seeded adults and does not support children.');
   if (input.category === 'flight' && (!/^[A-Z]{3}$/.test(input.origin || '') || !/^[A-Z]{3}$/.test(input.destination || '') || input.origin === input.destination)) throw new ProviderError('invalid_airports', 'Choose two different three-letter airport codes.');
   for (const time of [input.pickupTime, input.dropoffTime]) if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new ProviderError('invalid_time', 'Use local time HH:mm.');
   return { ...input, adults: input.adults ?? 1 };
