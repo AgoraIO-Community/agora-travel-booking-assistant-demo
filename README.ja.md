@@ -2,6 +2,8 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
+> このデモは Agora Conversational AI v3（`agora-agents` 3.x、Platform API `https://agents.api.agora.io`）を使用します。v2 版は [`v2` ブランチ](https://github.com/AgoraIO-Community/agora-travel-booking-assistant-demo/tree/v2)にあります。
+
 音声とクリックで **航空券・レンタカー** を検索し、比較してテスト予約するデモです。宿泊の新規予約は画面と音声の両方で無効です。Duffel テスト API を使用し、実際の旅行予約や請求は発生しません。このブランチには実装がありますが、アカウント権限と音声の実動作は別途検証が必要です。
 
 ## 機能と制限

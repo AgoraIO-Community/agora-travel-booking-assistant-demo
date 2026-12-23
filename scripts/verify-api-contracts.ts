@@ -373,16 +373,19 @@ async function verifyRealTokenLifetimes() {
   inspect('browser', (await getJson(clientResponse)).token);
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
-    const path = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url).pathname;
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+    const path = decodeURIComponent(url.pathname);
+    assert(url.origin === 'https://agents.api.agora.io', 'SDK requests must target the v3 Platform API, got ' + url.origin);
     const authorization = new Headers(init?.headers).get('Authorization');
     assert(typeof authorization === 'string' && authorization.startsWith('agora token='), 'SDK request must use server-only Agora token auth');
-    inspect(path.endsWith('/join') ? 'start-rest' : 'stop-rest', authorization.slice('agora token='.length));
-    if (path.endsWith('/join')) {
-      const body = JSON.parse(String(init?.body)) as { properties: { token: string } };
-      inspect('agent-rtc-rtm', body.properties.token);
-      return Response.json({ agent_id: 'expiry-regression-agent', state: 'RUNNING' });
+    const start = path.endsWith('/sessions/ephemeral');
+    inspect(start ? 'start-rest' : 'stop-rest', authorization.slice('agora token='.length).replace(/^"(.*)"$/, '$1'));
+    if (start) {
+      const body = JSON.parse(String(init?.body)) as { transport: { token: string } };
+      inspect('agent-rtc-rtm', body.transport.token);
+      return Response.json({ agent_session_id: 'expiry-regression-agent', status: 'running' }, { status: 201 });
     }
-    assert(path.endsWith('/leave'), 'Unexpected SDK network request in offline expiry regression: ' + path);
+    assert(path.endsWith('/sessions/expiry-regression-agent:stop'), 'Unexpected SDK network request in offline expiry regression: ' + path);
     return new Response(null, { status: 200 });
   };
   try {

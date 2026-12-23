@@ -62,8 +62,6 @@ async function main() {
       assert.equal(response.status, 200, 'A voice conversation must start without a business session: ' + JSON.stringify(result));
       assert.equal(result.agent_id, 'conversation-only-agent');
       const actual = captured as unknown as Agent;
-      assert.equal(actual.advancedFeatures?.enable_rtm, true);
-      assert.equal(actual.advancedFeatures?.enable_tools, false);
       assert.deepEqual(actual.llm?.tools ?? [], []);
       assert.deepEqual((sessionOptions as { remoteUids: string[] }).remoteUids, ['voice-user']);
       assert.equal(actual.instructions, getScenarioPrompt(config.id));

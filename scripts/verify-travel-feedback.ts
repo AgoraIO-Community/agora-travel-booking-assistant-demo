@@ -38,40 +38,38 @@ async function main() {
     // Intercept the final HTTP transport, not Agent.createSession: exercises SDK presets + wire serialization.
     let joins = 0;
     globalThis.fetch = async (input, init) => {
-      assert.match(String(input), /\/join(?:\?|$)/);
+      assert.match(String(input instanceof Request ? input.url : input), /\/sessions\/ephemeral(?:\?|$)/);
       const body = JSON.parse(String(init?.body));
-      const p = body.properties;
-      assert.equal(p.advanced_features.enable_tools, true);
-      assert.equal(p.advanced_features.enable_rtm, true);
-      assert.equal(p.remote_rtc_uids[0], '4321');
+      const p = body.agent.pipeline;
+      assert.equal(body.transport.subscribe_uids[0], '4321');
       const tools = p.llm.tools;
-      assert.deepEqual(tools.map((t: { function: { name: string } }) => t.function.name), [
-        'search_travel', 'select_travel_option', 'prepare_travel_booking', 'confirm_travel_booking',
-        'get_travel_status', 'prepare_travel_cancellation', 'confirm_travel_cancellation',
+      assert.deepEqual(tools.map((t: { name: string }) => t.name), [
+        'searchTravel', 'selectTravelOption', 'prepareTravelBooking', 'confirmTravelBooking',
+        'getTravelStatus', 'prepareTravelCancellation', 'confirmTravelCancellation',
       ]);
-      const instructions = JSON.stringify(p.llm.system_messages);
+      const instructions = JSON.stringify(body.agent.instructions);
       assert.match(instructions, /Authenticated travel tools are enabled/);
       assert.match(instructions, /Do not read tables/);
       assert.match(instructions, /plain text/i);
       assert.match(instructions, /no markdown/i);
       assert.match(instructions, /one or two short sentences/);
-      assert.doesNotMatch(JSON.stringify(p.llm.system_messages), /Travel tools are unavailable/);
+      assert.doesNotMatch(instructions, /Travel tools are unavailable/);
       for (const t of tools) {
         assert.equal(t.server.url, 'https://tools.example.test/api/travel-tools');
         assert.equal(verifyTravelToken(t.server.headers.Authorization.slice(7))?.role, 'tool');
       }
       assert.equal(tools[0].server.body.criteria, '{{args.criteria}}');
-      const criteria = tools[0].function.parameters.properties.criteria;
+      const criteria = tools[0].parameters.properties.criteria;
       assert.equal(criteria.type, 'object');
       for (const key of ['startDate', 'endDate']) assert.match(criteria.properties[key].description, /YYYY-MM-DD/);
       for (const key of ['pickupTime', 'dropoffTime']) assert.match(criteria.properties[key].description, /HH:mm/);
       assert.match(criteria.properties.children.description, /unsupported/i);
       assert.match(criteria.properties.pickupLocation.description, /-24\.38, -128\.32/);
-      const select = tools.find((t: { function: { name: string } }) => t.function.name === 'select_travel_option');
+      const select = tools.find((t: { name: string }) => t.name === 'selectTravelOption');
       assert.ok(select);
-      assert.deepEqual(select.function.parameters.required, ['offerId', 'revision', 'searchGeneration']);
+      assert.deepEqual(select.parameters.required, ['offerId', 'revision', 'searchGeneration']);
       joins++;
-      return Response.json({ agent_id: 'configured-test-agent', state: 'RUNNING' });
+      return Response.json({ agent_session_id: 'configured-test-agent', status: 'running' }, { status: 201 });
     };
     const { POST: invite } = await import('../app/api/invite-agent/route');
     const response = await invite(new NextRequest('http://localhost/api/invite-agent', { method: 'POST', body: JSON.stringify({ requester_id: '4321', channel_name: 'configured-test' }) }));

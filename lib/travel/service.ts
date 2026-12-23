@@ -12,13 +12,13 @@ function requireAvailable(category: string) {
 }
 function requireOpen(state: TravelState) { if (state.closed) throw new TravelError('session_closed', 'Start a new test session.', 409); }
 function staleState(action: 'select' | 'prepare') {
-  return new TravelError('stale_state', `The ${action} request came from an older trip state. Read get_travel_status and use only the current results. No quote or booking was created.`, 409);
+  return new TravelError('stale_state', `The ${action} request came from an older trip state. Read getTravelStatus and use only the current results. No quote or booking was created.`, 409);
 }
 function stateBinding(body: Record<string, unknown>, state: TravelState, role: SessionRole, action: 'select' | 'prepare') {
   const revision = body.revision;
   const searchGeneration = body.searchGeneration;
   if (role === 'tool' && (!Number.isInteger(revision) || !Number.isInteger(searchGeneration))) {
-    throw new TravelError('state_required', `Read get_travel_status before ${action === 'select' ? 'selecting an option' : 'preparing a booking review'}, then send its revision and searchGeneration.`, 409);
+    throw new TravelError('state_required', `Read getTravelStatus before ${action === 'select' ? 'selecting an option' : 'preparing a booking review'}, then send its revision and searchGeneration.`, 409);
   }
   if (revision !== undefined && revision !== state.revision || searchGeneration !== undefined && searchGeneration !== state.searchGeneration) throw staleState(action);
   return { revision: role === 'tool' ? revision as number : state.revision, searchGeneration: role === 'tool' ? searchGeneration as number : state.searchGeneration };
@@ -125,7 +125,7 @@ export class TravelService {
           if (s.searchGeneration !== generation) throw new TravelError('search_changed', 'A newer search replaced this result.', 409);
           s.options = options; s.view = 'results';
         });
-        agentMessage = 'The traveler searched on screen. Read get_travel_status for the current results before advising.';
+        agentMessage = 'The traveler searched on screen. Read getTravelStatus for the current results before advising.';
         break;
       }
       case 'select':
@@ -142,7 +142,7 @@ export class TravelService {
           selected = await this.store.update(id, s => {
             requireOpen(s);
             if (s.revision !== binding.revision || s.searchGeneration !== binding.searchGeneration) throw staleState('select');
-            if (s.review?.id !== state.review?.id) throw new TravelError('selection_changed', 'The current review changed. Read get_travel_status before selecting again.', 409);
+            if (s.review?.id !== state.review?.id) throw new TravelError('selection_changed', 'The current review changed. Read getTravelStatus before selecting again.', 409);
             const option = s.options.find(o => o.id === body.offerId);
             if (!option) throw new TravelError('option_missing', 'Choose an option from the current results. Older search results cannot be selected.', 409);
             requireAvailable(option.category);
@@ -151,7 +151,7 @@ export class TravelService {
           });
           // Rental policies only arrive with the fresh quote. Voice needs them before asking for consent.
           if (role !== 'tool' || selected.category !== 'car') {
-            agentMessage = 'Read get_travel_status. Only prepare a quote if this option is still selected and has no review or submitted booking.';
+            agentMessage = 'Read getTravelStatus. Only prepare a quote if this option is still selected and has no review or submitted booking.';
             break;
           }
         }
@@ -164,7 +164,7 @@ export class TravelService {
           requireOpen(s);
           if (s.revision !== expectedRevisionAfterSelection || s.selected?.id !== selected.id || s.searchGeneration !== binding.searchGeneration ||
               s.review?.id !== expectedReviewId || pending(s)) {
-            throw new TravelError('selection_changed', 'The selection changed. Read get_travel_status and use the current trip before continuing.', 409);
+            throw new TravelError('selection_changed', 'The selection changed. Read getTravelStatus and use the current trip before continuing.', 409);
           }
           s.review = { id: randomUUID(), confirmationId: randomUUID(), kind: 'book', quote, expiresAt: expiry(quote) }; s.view = 'review';
         });
@@ -192,7 +192,7 @@ export class TravelService {
           s.review = undefined;
           s.view = 'operation_pending';
         });
-        agentMessage = 'Read get_travel_status once. Report the current outcome briefly. If pending, wait for the update.';
+        agentMessage = 'Read getTravelStatus once. Report the current outcome briefly. If pending, wait for the update.';
         break;
       }
       case 'cancel_prepare': {
@@ -205,7 +205,7 @@ export class TravelService {
           requireOpen(s); if (pending(s)) throw new TravelError('operation_pending', 'Wait for the current operation.', 409);
           s.review = { id: randomUUID(), confirmationId: randomUUID(), kind: 'cancel', quote, bookingId: latest.id, cancellation, expiresAt: expiry(quote) }; s.view = 'cancellation_review';
         });
-        agentMessage = 'A cancellation review is ready. Read get_travel_status and ask for separate explicit cancellation consent.';
+        agentMessage = 'A cancellation review is ready. Read getTravelStatus and ask for separate explicit cancellation consent.';
         break;
       }
       case 'reset': {
@@ -217,9 +217,9 @@ export class TravelService {
     const current = snapshot(await this.store.read(id));
     if (current.review?.kind === 'book' && ['select', 'prepare', 'status'].includes(String(body.action))) {
       if (current.review.quote.privacyPolicies?.length) {
-        agentMessage = 'Summarize the quote. Ask the traveler to review the supplier policies, check the box if they agree and click Confirm test booking on screen. Do not ask for voice consent or call confirm_travel_booking.';
+        agentMessage = 'Summarize the quote. Ask the traveler to review the supplier policies, check the box if they agree and click Confirm test booking on screen. Do not ask for voice consent or call confirmTravelBooking.';
       } else if (body.action !== 'status') {
-        agentMessage = 'A fresh quote is ready on screen. Read get_travel_status, summarize its details and ask for explicit test-booking confirmation.';
+        agentMessage = 'A fresh quote is ready on screen. Read getTravelStatus, summarize its details and ask for explicit test-booking confirmation.';
       }
     }
     if (agentMessage) agentMessage = `Trip revision ${current.revision}. Search generation ${current.searchGeneration}. ${agentMessage}`;

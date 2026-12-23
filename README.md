@@ -2,6 +2,8 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
+> This demo uses Agora Conversational AI v3 (`agora-agents` 3.x, Platform API `https://agents.api.agora.io`). The v2 implementation is kept on the [`v2` branch](https://github.com/AgoraIO-Community/agora-travel-booking-assistant-demo/tree/v2).
+
 A voice-and-click trip workspace for **Flights + Cars** using Duffel test APIs. No real ticket, hotel room, rental or charge is created. This branch adds provider adapters and Redis-backed booking recovery; actual account access and voice acceptance must be verified before deployment.
 
 ## What you can do
