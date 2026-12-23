@@ -10,7 +10,9 @@ Node.js 24, pnpm 9.15.9, Agora Conversational AI, Duffel test token with Flights
 
 ## 3. Configure
 
-Preserve `.env.local`; use `env.local.example`. Set Agora credentials, `DUFFEL_ACCESS_TOKEN`, `REDIS_URL`, `TRAVEL_SESSION_SECRET`, `CRON_SECRET`, and public HTTPS `AGENT_TOOL_SERVER_URL`. RTM publish uses optional Agora Customer ID/Secret. Keep all provider/worker secrets server-side. Do not use live Duffel credentials.
+From a parent directory, sign in with the Agora CLI and run `agora init my-app --recipe agora-travel-booking-assistant-demo`, then `cd my-app`. Use `--project <project-id>` to select an existing project. Keep the generated `.env.local` and complete the configuration below.
+
+Preserve `.env.local`; use `env.local.example`. Set Agora credentials, `DUFFEL_ACCESS_TOKEN`, `REDIS_URL`, `TRAVEL_SESSION_SECRET`, `CRON_SECRET`, and public HTTPS `AGENT_TOOL_SERVER_URL`. Set `AGORA_CUSTOMER_ID` and `AGORA_CUSTOMER_SECRET` for automatic RTM updates. Without them, use Refresh to check the result. Keep all provider/worker secrets server-side. Do not use live Duffel credentials.
 
 ## 4. Run
 

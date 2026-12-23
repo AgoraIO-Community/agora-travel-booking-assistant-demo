@@ -31,7 +31,7 @@ export function QuickstartPreCallCard({
               {isLoading ? <Loader2 className="animate-spin" /> : <Mic />}
               {isLoading ? 'Connecting…' : error ? 'Try again' : scenario.startLabel}
             </Button>
-            <Button size="lg" variant="outline" onClick={onBuild}>Build Now</Button>
+            <Button size="lg" variant="outline" data-recipe-build="" onClick={onBuild}>Build Now</Button>
           </div>
           {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
         </div>

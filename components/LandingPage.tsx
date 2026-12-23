@@ -104,6 +104,28 @@ export default function LandingPage() {
   const [error, setError] = useState<string | null>(null);
   const [agoraData, setAgoraData] = useState<AgoraTokenData | null>(null);
   const [rtmClient, setRtmClient] = useState<RTMClient | null>(null);
+
+  // Closing an embedded preview can bypass the normal End button.
+  useEffect(() => {
+    const agentId = agoraData?.agentId;
+    if (!agentId) return;
+    const leave = () => {
+      if (stopInFlight.current) return;
+      const body = JSON.stringify({ agent_id: agentId });
+      if (!navigator.sendBeacon?.('/api/stop-conversation', body)) {
+        void fetch('/api/stop-conversation', { method: 'POST', body, keepalive: true }).catch(() => {});
+      }
+    };
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener('pagehide', leave);
+    window.addEventListener('pageshow', restore);
+    return () => {
+      window.removeEventListener('pagehide', leave);
+      window.removeEventListener('pageshow', restore);
+    };
+  }, [agoraData?.agentId]);
   const [agentJoinError, setAgentJoinError] = useState(false);
   const [travelLiveUpdates, setTravelLiveUpdates] = useState(false);
   const [travelSession, setTravelSession] = useState<string>();
@@ -254,6 +276,7 @@ export default function LandingPage() {
       if (agoraData?.agentId) {
         const response = await fetch('/api/stop-conversation', {
           method: 'POST',
+          keepalive: true,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ agent_id: agoraData.agentId }),
         });
@@ -406,7 +429,7 @@ function ScenarioShell({ ui, active, loading, error, disabled = false, onStart, 
             <details className="travel-history"><summary>Review conversation</summary><ConversationPanel id="last-session-transcript" name={scenario.name} messages={inspection.messages} pending={false} voiceState="ended" className="demo-conversation" /></details>
             <div className="demo-ended-actions">
               <Button variant="outline" disabled={disabled || loading} onClick={() => onStart()}>Start again</Button>
-              <Button onClick={onBuild}>Build Now</Button>
+              <Button data-recipe-build="" onClick={onBuild}>Build Now</Button>
             </div>
             <PostCallFeedback />
           </section>
