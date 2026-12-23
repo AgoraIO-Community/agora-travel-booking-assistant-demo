@@ -10,6 +10,7 @@ import '../styles/travel.css';
 
 import { createRefreshQueue } from '@/lib/travel/refresh-queue';
 import type { TravelSnapshot } from '@/lib/travel/state';
+import type { TravelPromptContext, TravelSearchCriteria } from '@/lib/travel/suggestions';
 type Operation = TravelSnapshot['operations'][number];
 type ResponseBody = { ok: boolean; code?: string; message?: string; state?: TravelSnapshot; agentMessage?: string };
 const pending = (operation: Operation) => ['queued', 'running', 'reconciling'].includes(operation.status);
@@ -19,11 +20,12 @@ function futureDate(days: number) {
   return date.toISOString().slice(0, 10);
 }
 
-export function TravelWorkspace({ initialCategory, session, active, liveUpdates, rtmClient, channel, agentUid, onReset }: {
+export function TravelWorkspace({ initialCategory, session, active, liveUpdates, rtmClient, channel, agentUid, onReset, onPromptContextChange }: {
   initialCategory?: SearchCategory;
   session?: string; active: boolean; liveUpdates?: boolean; rtmClient?: RTMClient | null; channel?: string;
   agentUid?: string;
   onReset: () => Promise<boolean>;
+  onPromptContextChange?: (context: TravelPromptContext) => void;
 }) {
   const [snapshot, setSnapshot] = useState<TravelSnapshot>();
   const [category, setCategory] = useState<SearchCategory>(initialCategory ?? 'flight');
@@ -52,6 +54,20 @@ export function TravelWorkspace({ initialCategory, session, active, liveUpdates,
   const notifiedOperations = useRef(new Set<string>());
   const enabled = !!session && active && !snapshot?.closed;
   const openOperations = snapshot?.operations.filter(pending) ?? [];
+
+  const searchCriteria: TravelSearchCriteria = useMemo(() => ({
+    category,
+    startDate,
+    endDate,
+    origin: category === 'flight' ? origin.toUpperCase() : undefined,
+    destination: category === 'flight' ? destination.toUpperCase() : undefined,
+    pickupTime: category === 'car' ? pickupTime : undefined,
+    dropoffTime: category === 'car' ? dropoffTime : undefined,
+  }), [category, startDate, endDate, origin, destination, pickupTime, dropoffTime]);
+
+  useEffect(() => {
+    onPromptContextChange?.({ snapshot, criteria: searchCriteria, visibleView: view, screenBusy: busy, screenError: !!error || !!syncError });
+  }, [busy, error, onPromptContextChange, searchCriteria, snapshot, syncError, view]);
 
   const applySnapshot = useCallback((next: TravelSnapshot) => {
     if (stateRef.current?.id === next.id && stateRef.current.revision >= next.revision) return;
