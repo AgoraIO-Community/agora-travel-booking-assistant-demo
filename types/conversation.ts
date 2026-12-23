@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { InspectionSnapshot } from '@/lib/inspection';
 import type { RTMClient } from 'agora-rtm';
+import type { TravelPromptContext } from '@/lib/travel/suggestions';
 
 export interface AgoraTokenData {
   token: string;
@@ -48,5 +49,6 @@ export interface ConversationComponentProps {
   startupError?: string;
   feedback?: ReactNode;
   workspace?: ReactNode;
+  travelPromptContext?: TravelPromptContext;
   onInspectionChange?: (snapshot: InspectionSnapshot) => void;
 }

@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { AudioLines } from 'lucide-react';
 import type { AgentSignalSnapshot } from '@/lib/agent-signal';
 import { SIGNAL_COPY } from '@/lib/agent-signal';
+import { TravelSuggestionPrompt } from './TravelSuggestionPrompt';
 
 function VoiceWave({ activity }: { activity: AgentSignalSnapshot }) {
   const wave = useRef<HTMLDivElement>(null);
@@ -50,7 +51,7 @@ function AssistantReply({ text }: { text: string }) {
 }
 
 export function QuickstartConversationLayout({
-  workspace, statusPanel, transcriptPanel, controls, audio, feedback, activity, captions, historyOpen,
+  workspace, statusPanel, transcriptPanel, controls, audio, feedback, activity, captions, historyOpen, suggestions,
 }: {
   workspace: ReactNode;
   statusPanel: ReactNode;
@@ -61,6 +62,7 @@ export function QuickstartConversationLayout({
   activity: AgentSignalSnapshot;
   captions: Caption[];
   historyOpen: boolean;
+  suggestions?: string[];
 }) {
   return (
     <div className="travel-live">
@@ -68,6 +70,7 @@ export function QuickstartConversationLayout({
       <aside className="travel-speaker" aria-label="Voice conversation">
         {statusPanel}
         <VoiceWave activity={activity} />
+        <TravelSuggestionPrompt suggestions={suggestions ?? []} />
         {feedback && <div className="travel-feedback">{feedback}</div>}
         <div className="travel-speech">
           {!historyOpen && <div className="travel-captions" aria-live="polite">

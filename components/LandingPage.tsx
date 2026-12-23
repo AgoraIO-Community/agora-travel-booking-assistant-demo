@@ -7,6 +7,7 @@ import { ScenarioIdentity } from './ScenarioIdentity';
 import { Dialog } from './ui/dialog';
 import { ScenarioFaq } from './ScenarioFaq';
 import type { SearchCategory } from './TravelRequests';
+import type { TravelPromptContext } from '@/lib/travel/suggestions';
 import { QuickstartPreCallCard } from './QuickstartPreCallCard';
 import { ScenarioInspector } from './ScenarioInspector';
 import { DeveloperGuide } from './DeveloperGuide';
@@ -106,6 +107,7 @@ export default function LandingPage() {
   const [agentJoinError, setAgentJoinError] = useState(false);
   const [travelLiveUpdates, setTravelLiveUpdates] = useState(false);
   const [travelSession, setTravelSession] = useState<string>();
+  const [travelPromptContext, setTravelPromptContext] = useState<TravelPromptContext>({});
   const [travelUnavailableReason, setTravelUnavailableReason] = useState<string>();
   useEffect(() => {
     try { setTravelSession(window.sessionStorage.getItem(TRAVEL_SESSION_KEY) || undefined); }
@@ -119,6 +121,7 @@ export default function LandingPage() {
     setEndedByTimeout(false);
     setSessionTimeRemaining(SESSION_LIMIT_MS / 1000);
     setIsLoading(true);
+    setTravelPromptContext({});
     ui.start();
     setError(null);
     setAgentJoinError(false);
@@ -308,7 +311,7 @@ export default function LandingPage() {
   }, [showConversation, agoraData, handleEndConversation]);
 
   const travelWorkspace = <TravelWorkspace initialCategory={initialCategory} session={travelSession} active={showConversation} liveUpdates={travelLiveUpdates}
-    rtmClient={rtmClient} channel={agoraData?.channel} agentUid={agoraData?.agentUid} onReset={async () => {
+    rtmClient={rtmClient} channel={agoraData?.channel} agentUid={agoraData?.agentUid} onPromptContextChange={setTravelPromptContext} onReset={async () => {
       const stopped = await handleEndConversation();
       if (stopped) {
         setTravelSession(undefined);
@@ -327,6 +330,7 @@ export default function LandingPage() {
       {showConversation && agoraData && rtmClient && <Suspense fallback={<LoadingSkeleton />}><ErrorBoundary><AgoraProvider>
         <ConversationComponent agoraData={agoraData} rtmClient={rtmClient} onTokenWillExpire={handleTokenWillExpire} onEndConversation={async () => { await handleEndConversation(); }}
           onBuild={openBuild} workspace={travelWorkspace}
+          travelPromptContext={travelPromptContext}
           onInspectionChange={ui.setInspection} ending={ending} sessionTimeRemaining={sessionTimeRemaining}
           startupError={agentJoinError ? "The assistant could not connect. End this session and try again." : undefined} />
       </AgoraProvider></ErrorBoundary></Suspense>}

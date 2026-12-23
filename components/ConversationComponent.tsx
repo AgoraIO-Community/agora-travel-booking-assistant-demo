@@ -39,6 +39,7 @@ import {
 import { ConnectionStatusPanel } from './ConnectionStatusPanel';
 import { QuickstartConversationLayout } from './QuickstartConversationLayout';
 import { mapSignalState, type MicrophoneState } from '@/lib/agent-signal';
+import { getTravelSuggestions } from '@/lib/travel/suggestions';
 import {
   appendInspectionEvent,
   normalizeSdkTurn,
@@ -115,6 +116,7 @@ export default function ConversationComponent({
   startupError,
   feedback,
   workspace,
+  travelPromptContext,
   onInspectionChange,
 }: ConversationComponentProps) {
   const client = useRTCClient();
@@ -574,6 +576,18 @@ export default function ConversationComponent({
                   ? 'listening'
                   : 'ready';
 
+  const currentAgentQuestion = captions.at(-1)?.role === 'agent' ? captions.at(-1)?.text : undefined;
+  const userSpeaking = currentInProgressMessage != null && String(currentInProgressMessage.uid) !== agentUID;
+  const travelSuggestions = useMemo(() => getTravelSuggestions({
+    ...travelPromptContext,
+    agentQuestion: currentAgentQuestion,
+    agentTurnFinished: turns.length > 0,
+    canSpeak: voiceState === 'listening' || voiceState === 'ready',
+    userSpeaking,
+    sessionEnding: ending,
+    connectionError: connectionSeverity !== 'normal',
+  }), [travelPromptContext, currentAgentQuestion, turns.length, voiceState, userSpeaking, ending, connectionSeverity]);
+
   const signalState = mapSignalState(
     agentState,
     isAgentConnected,
@@ -700,6 +714,7 @@ export default function ConversationComponent({
         levelSource: signalState === 'speaking' ? agentAudioTrack :
           signalState === 'listening' && microphoneState === 'on' ? localMicrophoneTrack : null,
       }}
+      suggestions={travelSuggestions}
       feedback={feedback}
       statusPanel={
         <div className="demo-session-meta">

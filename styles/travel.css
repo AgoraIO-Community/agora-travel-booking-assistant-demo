@@ -150,6 +150,12 @@ html.agent-ui-root .travel-shell .demo-header {
 .travel-wave > div { display: flex; justify-content: center; align-items: center; height: 86px; gap: 3px; margin-bottom: 6px; }
 .travel-wave i { background: var(--blue); width: 3px; border-radius: 3px; transform: scaleY(calc(.65 + var(--level,0) * .55)); transition: transform 90ms linear; }
 .travel-wave i:nth-child(even) { opacity: .69; }
+.travel-speaker:has(.travel-try-saying) .travel-wave { display: none; }
+.travel-try-saying { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px; margin: -8px 20px 17px; padding: 10px 12px; border: 1px solid #ffffff16; border-radius: 10px; background: #ffffff04; }
+.travel-try-saying > span { grid-column: 1/-1; color: var(--sub); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.travel-try-saying p { min-width: 0; margin: 0; color: var(--ink); font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+.travel-try-saying button { display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--edge); border-radius: 50%; color: var(--sub); background: #ffffff04; }
+.travel-try-saying button:hover { color: var(--ink); background: #ffffff12; }
 .travel-speech { margin: 30px 20px 0; border-top: 1px solid var(--edge); min-height: min(255px,30vh); max-height: 40vh; overflow-y: auto; }
 .travel-captions { display: grid; gap: 18px; padding: 20px 0; }
 .travel-captions span { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; font-size: 12px; font-weight: 500; }
@@ -215,6 +221,7 @@ html.agent-ui-root .travel-shell .demo-header {
   .travel-wave > div { height: 22px; gap: 2px; transform: scaleY(.25); }
   .travel-wave i { width: 2px; }
   .travel-wave i:nth-child(n+28),.travel-wave i:nth-child(-n+10),.travel-wave>span { display: none; }
+  .travel-try-saying { margin: 4px 14px 16px; }
   .travel-live .travel-workspace { flex: 1; overflow-y: auto; padding: 0 17px 18px; scroll-padding-top: 58px; }
   .travel-tabs { position: sticky; top: 0; background: #0d0f12; z-index: 1; justify-content: space-between; height: 48px; gap: 0; margin-bottom: 17px; }
   .travel-tabs button { gap: 5px; font-size: 13px; padding: 0 1px; white-space: nowrap; }
